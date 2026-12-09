@@ -1,0 +1,22 @@
+{
+  "name": "aether-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AETHER AI — Independent Full-Stack AI Workspace Platform",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c magenta,cyan \"npm run dev -w @aether/api\" \"npm run dev -w @aether/web\"",
+    "build": "npm run build -w @aether/api && npm run build -w @aether/web",
+    "typecheck": "npm run typecheck -w @aether/api && npm run typecheck -w @aether/web",
+    "test": "npm run test -w @aether/api && npm run test -w @aether/web",
+    "prisma:generate": "npm run prisma:generate -w @aether/api",
+    "prisma:migrate": "npm run prisma:migrate -w @aether/api",
+    "prisma:seed": "npm run prisma:seed -w @aether/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

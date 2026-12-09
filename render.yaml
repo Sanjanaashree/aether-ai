@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: aether-ai-api
+    runtime: node
+    plan: starter
+    rootDir: .
+    buildCommand: npm install && npm run prisma:generate && npm run build -w @aether/api
+    startCommand: npm run prisma:deploy -w @aether/api && npm run start -w @aether/api
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4000"
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: APP_URL
+        sync: false
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
