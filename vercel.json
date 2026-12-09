@@ -1,9 +1,9 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "npm install",
-  "buildCommand": "npm run build -w @aether/web",
-  "outputDirectory": "apps/web/dist",
   "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "https://onrender.com"
+    },
     {
       "source": "/(.*)",
       "destination": "/index.html"
