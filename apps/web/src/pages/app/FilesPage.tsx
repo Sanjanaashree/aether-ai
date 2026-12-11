@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Download, FolderOpen, Trash2, Upload } from "lucide-react";
-import { apiRequest } from "../../lib/api";
+import { apiRequest, apiUrl } from "../../lib/api";
 import { Badge, Button, Card } from "../../components/ui/Primitives";
 
 interface FileRecord {
@@ -88,7 +88,7 @@ export function FilesPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <a
-                    href={`/api/files/${f.id}/download`}
+                    href={apiUrl(`/api/files/${f.id}/download`)}
                     className="rounded-lg border border-white/10 p-2 text-zinc-300 hover:text-white"
                     title="Download"
                   >

@@ -21,4 +21,4 @@ A `render.yaml` blueprint is included at the repository root:
 `vercel.json` is configured at the repository root:
 - **Build Command**: `npm run build -w @aether/web`
 - **Output Directory**: `apps/web/dist`
-- Set `VITE_API_BASE` to your deployed backend URL (e.g. `https://aether-api.onrender.com`) and ensure `APP_URL` on the backend matches your Vercel domain.
+- Set `VITE_API_URL` to your deployed backend URL (e.g. `https://aether-api.onrender.com`) and ensure `APP_URL` on the backend matches your Vercel domain.
