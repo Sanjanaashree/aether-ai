@@ -1,12 +1,16 @@
 import React, { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
+  BarChart3,
   Bell,
+  BookOpen,
   Bot,
   Code2,
   Cpu,
+  FileText,
   FolderGit2,
   FolderOpen,
+  GitBranch,
   History,
   LayoutDashboard,
   LogOut,
@@ -26,18 +30,51 @@ import { useAuthStore } from "../../store/useAuthStore";
 import { AetherLogo } from "./AetherLogo";
 import { Badge, Button } from "../ui/Primitives";
 
-const SIDEBAR_ITEMS = [
-  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/chat", label: "AI Chat", icon: MessagesSquare },
-  { to: "/research", label: "Research Lab", icon: Microscope },
-  { to: "/creative", label: "Creative Studio", icon: Sparkles },
-  { to: "/coding", label: "Coding Studio", icon: Code2 },
-  { to: "/agents", label: "Agent Studio", icon: Bot },
-  { to: "/projects", label: "Projects", icon: FolderGit2 },
-  { to: "/files", label: "File Library", icon: FolderOpen },
-  { to: "/history", label: "History", icon: History },
-  { to: "/models", label: "Model Gateway", icon: Cpu },
-  { to: "/settings", label: "Settings", icon: Settings }
+const NAV_GROUPS = [
+  {
+    label: "OVERVIEW",
+    items: [{ to: "/dashboard", label: "Dashboard", icon: LayoutDashboard }]
+  },
+  {
+    label: "INTELLIGENCE",
+    items: [
+      { to: "/chat", label: "AI Chat", icon: MessagesSquare },
+      { to: "/research", label: "Research", icon: Microscope },
+      { to: "/knowledge", label: "Knowledge", icon: BookOpen }
+    ]
+  },
+  {
+    label: "AGENTS",
+    items: [
+      { to: "/agents", label: "Agent Studio", icon: Bot },
+      { to: "/workflows", label: "Workflow Builder", icon: GitBranch },
+      { to: "/history", label: "Task History", icon: History }
+    ]
+  },
+  {
+    label: "STUDIO",
+    items: [
+      { to: "/creative", label: "Creative Studio", icon: Sparkles },
+      { to: "/coding", label: "Coding Studio", icon: Code2 },
+      { to: "/documents", label: "Documents", icon: FileText }
+    ]
+  },
+  {
+    label: "MANAGEMENT",
+    items: [
+      { to: "/projects", label: "Projects", icon: FolderGit2 },
+      { to: "/files", label: "Files", icon: FolderOpen },
+      { to: "/notifications", label: "Notifications", icon: Bell }
+    ]
+  },
+  {
+    label: "SYSTEM",
+    items: [
+      { to: "/usage", label: "Usage", icon: BarChart3 },
+      { to: "/models", label: "Model Gateway", icon: Cpu },
+      { to: "/settings", label: "Settings", icon: Settings }
+    ]
+  }
 ];
 
 export function AppShell() {
@@ -48,7 +85,6 @@ export function AppShell() {
     selectedModel,
     setSelectedModel,
     usage,
-    notifications,
     loadGatewayData
   } = useAppStore();
 
@@ -59,9 +95,27 @@ export function AppShell() {
     Array<{ id: string; title: string; type: "conversation" | "project"; to: string }>
   >([]);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [dbNotifications, setDbNotifications] = useState<
+    Array<{ id: string; title: string; message: string; read: boolean }>
+  >([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  async function refreshNotifications() {
+    try {
+      const res = await apiRequest<{
+        notifications: typeof dbNotifications;
+        unreadCount: number;
+      }>("/api/notifications");
+      setDbNotifications(res.notifications.slice(0, 8));
+      setUnreadCount(res.unreadCount);
+    } catch {
+      // Ignore if unauthenticated
+    }
+  }
 
   useEffect(() => {
     loadGatewayData();
+    refreshNotifications();
   }, [loadGatewayData]);
 
   useEffect(() => {
@@ -76,16 +130,16 @@ export function AppShell() {
           apiRequest<{ conversations: Array<{ id: string; title: string }> }>(
             `/api/conversations?q=${encodeURIComponent(searchQuery)}`
           ),
-          apiRequest<{ projects: Array<{ id: string; name: string }> }>("/api/projects")
+          apiRequest<{ projects: Array<{ id: string; name: string }> }>(
+            `/api/projects?q=${encodeURIComponent(searchQuery)}`
+          )
         ]);
-        const filteredProjects = projRes.projects
-          .filter((p) => p.name.toLowerCase().includes(searchQuery.toLowerCase()))
-          .map((p) => ({
-            id: p.id,
-            title: p.name,
-            type: "project" as const,
-            to: `/projects?id=${p.id}`
-          }));
+        const filteredProjects = projRes.projects.map((p) => ({
+          id: p.id,
+          title: p.name,
+          type: "project" as const,
+          to: `/projects?id=${p.id}`
+        }));
         const convItems = convRes.conversations.map((c) => ({
           id: c.id,
           title: c.title,
@@ -145,34 +199,50 @@ export function AppShell() {
           </Button>
         </div>
 
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-1">
-          {SIDEBAR_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                onClick={() => setMobileNavOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-all ${
-                    isActive
-                      ? "bg-violet-500/15 text-violet-200 border border-violet-500/30 shadow-[0_0_15px_rgba(139,92,246,0.18)]"
-                      : "text-zinc-400 hover:bg-white/5 hover:text-zinc-100 border border-transparent"
-                  }`
-                }
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
-              </NavLink>
-            );
-          })}
+        <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-1">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label}>
+              <div className="px-3 pb-1 text-[10px] font-semibold tracking-wider text-zinc-500 uppercase">
+                {group.label}
+              </div>
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      onClick={() => setMobileNavOpen(false)}
+                      className={({ isActive }) =>
+                        `flex items-center justify-between rounded-xl px-3 py-1.5 text-sm transition-all ${
+                          isActive
+                            ? "bg-violet-500/15 text-violet-200 border border-violet-500/30 shadow-[0_0_15px_rgba(139,92,246,0.18)]"
+                            : "text-zinc-400 hover:bg-white/5 hover:text-zinc-100 border border-transparent"
+                        }`
+                      }
+                    >
+                      <span className="flex items-center gap-3">
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span>{item.label}</span>
+                      </span>
+                      {item.to === "/notifications" && unreadCount > 0 && (
+                        <span className="rounded-full bg-cyan-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">
+                          {unreadCount}
+                        </span>
+                      )}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
 
           {user?.role === "ADMIN" && (
             <NavLink
               to="/admin"
               onClick={() => setMobileNavOpen(false)}
               className={({ isActive }) =>
-                `mt-3 flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-all ${
+                `flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-all ${
                   isActive
                     ? "bg-cyan-500/15 text-cyan-200 border border-cyan-500/30"
                     : "text-cyan-400/80 hover:bg-cyan-500/10 hover:text-cyan-200 border border-transparent"
@@ -180,7 +250,7 @@ export function AppShell() {
               }
             >
               <Shield className="h-4 w-4 shrink-0" />
-              <span>Admin Console</span>
+              <span>Admin</span>
             </NavLink>
           )}
         </nav>
@@ -226,7 +296,6 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            {/* Global Model Selector */}
             <select
               aria-label="Global Model Selector"
               value={selectedModel}
@@ -249,41 +318,53 @@ export function AppShell() {
               ))}
             </select>
 
-            <Link to="/models" className="hidden md:block">
+            <Link to="/usage" className="hidden md:block">
               <Badge tone="cyan">${(usage?.estimatedCostUsd ?? 0).toFixed(4)}</Badge>
             </Link>
 
             {/* Notifications */}
             <div className="relative">
               <button
-                onClick={() => setNotifOpen((v) => !v)}
+                onClick={() => {
+                  setNotifOpen((v) => !v);
+                  refreshNotifications();
+                }}
                 className="relative rounded-xl border border-white/10 bg-[#0e1018] p-2 text-zinc-300 hover:border-violet-500/40 hover:text-white"
                 aria-label="Notifications"
               >
                 <Bell className="h-4 w-4" />
-                <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-cyan-400" />
+                {unreadCount > 0 && (
+                  <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-cyan-400" />
+                )}
               </button>
               {notifOpen && (
                 <div className="absolute right-0 mt-2 w-72 rounded-2xl border border-white/10 bg-[#121520] p-3 shadow-2xl z-50">
                   <div className="mb-2 flex items-center justify-between text-xs font-semibold text-zinc-200">
-                    <span>Notifications</span>
-                    <button onClick={() => setNotifOpen(false)} className="text-zinc-500 hover:text-white">
-                      Close
-                    </button>
+                    <span>Notifications ({unreadCount} unread)</span>
+                    <Link
+                      to="/notifications"
+                      onClick={() => setNotifOpen(false)}
+                      className="text-violet-400 hover:underline"
+                    >
+                      View all
+                    </Link>
                   </div>
                   <div className="space-y-2 max-h-60 overflow-y-auto">
-                    {notifications.map((n) => (
-                      <div key={n.id} className="rounded-xl bg-white/5 p-2.5 text-xs">
-                        <div className="font-medium text-zinc-100">{n.title}</div>
-                        <div className="mt-0.5 text-zinc-400">{n.detail}</div>
-                      </div>
-                    ))}
+                    {dbNotifications.length === 0 ? (
+                      <div className="py-4 text-center text-xs text-zinc-500">All caught up.</div>
+                    ) : (
+                      dbNotifications.map((n) => (
+                        <div key={n.id} className="rounded-xl bg-white/5 p-2.5 text-xs">
+                          <div className="font-medium text-zinc-100">{n.title}</div>
+                          <div className="mt-0.5 text-zinc-400">{n.message}</div>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Profile & Logout */}
             <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0e1018] px-2.5 py-1">
               <Link to="/settings" className="flex items-center gap-2 text-xs hover:text-violet-300">
                 <div className="flex h-6 w-6 items-center justify-center rounded-full bg-violet-600/30 text-[11px] font-bold text-violet-200">
@@ -302,7 +383,6 @@ export function AppShell() {
           </div>
         </header>
 
-        {/* Page Outlet */}
         <main className="flex-1 overflow-y-auto p-4 md:p-6">
           <Outlet />
         </main>

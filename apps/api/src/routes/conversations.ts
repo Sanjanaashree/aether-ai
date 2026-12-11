@@ -150,6 +150,25 @@ conversationsRouter.get("/:id", async (req, res, next) => {
   }
 });
 
+conversationsRouter.get("/:id/export", async (req, res, next) => {
+  try {
+    const conversation = await getPrisma().conversation.findFirst({
+      where: { id: String(req.params.id), userId: req.authUser!.id },
+      include: { messages: { orderBy: { createdAt: "asc" } } }
+    });
+    if (!conversation) throw new AppError(404, "CONVERSATION_NOT_FOUND", "Conversation not found.");
+    const markdown = [
+      `# ${conversation.title}`,
+      `Provider: ${conversation.provider} | Model: ${conversation.model}`,
+      "",
+      ...conversation.messages.map((m) => `### ${m.role}\n\n${m.content}\n`)
+    ].join("\n");
+    sendSuccess(res, { conversation, markdown });
+  } catch (err) {
+    next(err);
+  }
+});
+
 conversationsRouter.patch("/:id", validateBody(UpdateConversationSchema), async (req, res, next) => {
   try {
     const prisma = getPrisma();

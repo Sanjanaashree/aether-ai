@@ -64,15 +64,16 @@ export class OpenAIAdapter implements ProviderAdapter {
     return capabilities.hasOpenAI();
   }
 
-  private getClient(): OpenAI {
-    if (!this.isConfigured()) {
+  private getClient(apiKeyOverride?: string): OpenAI {
+    const key = apiKeyOverride?.trim() || env.OPENAI_API_KEY.trim();
+    if (!key) {
       throw new AppError(
         503,
         "PROVIDER_NOT_CONFIGURED",
-        "OpenAI API key (OPENAI_API_KEY) is not configured on the server."
+        "OpenAI API key (OPENAI_API_KEY) is not configured on the server or in user settings."
       );
     }
-    return new OpenAI({ apiKey: env.OPENAI_API_KEY });
+    return new OpenAI({ apiKey: key });
   }
 
   async generate(request: {
@@ -81,9 +82,10 @@ export class OpenAIAdapter implements ProviderAdapter {
     messages: GatewayMessageInput[];
     temperature?: number;
     maxTokens?: number;
+    apiKeyOverride?: string;
     signal?: AbortSignal;
   }) {
-    const client = this.getClient();
+    const client = this.getClient(request.apiKeyOverride);
     const isReasoningModel = request.model.startsWith("o3");
     const completion = await client.chat.completions.create(
       {
@@ -108,9 +110,10 @@ export class OpenAIAdapter implements ProviderAdapter {
     messages: GatewayMessageInput[];
     temperature?: number;
     maxTokens?: number;
+    apiKeyOverride?: string;
     signal?: AbortSignal;
   }) {
-    const client = this.getClient();
+    const client = this.getClient(request.apiKeyOverride);
     const isReasoningModel = request.model.startsWith("o3");
     const stream = await client.chat.completions.create(
       {

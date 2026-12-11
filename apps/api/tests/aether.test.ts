@@ -21,6 +21,7 @@ function createInMemoryPrisma() {
     agents: [
       {
         id: "agent_1",
+        userId: null,
         slug: "coding-agent",
         name: "Coding Agent",
         type: "CODING",
@@ -32,6 +33,12 @@ function createInMemoryPrisma() {
     ] as any[],
     agentTasks: [] as any[],
     toolRuns: [] as any[],
+    workflows: [] as any[],
+    notifications: [] as any[],
+    userSettings: [] as any[],
+    providerConfigs: [] as any[],
+    generatedFiles: [] as any[],
+    verificationTokens: [] as any[],
     auditLogs: [] as any[],
     subscriptions: [] as any[],
     researchReports: [] as any[],
@@ -351,9 +358,26 @@ function createInMemoryPrisma() {
       groupBy: async () => []
     },
     agent: {
-      findMany: async () => db.agents,
+      findMany: async ({ where }: any = {}) =>
+        db.agents.filter((a) => matchWhere(a, where)),
       findUnique: async ({ where }: any) =>
-        db.agents.find((a) => matchWhere(a, where)) || null
+        db.agents.find((a) => matchWhere(a, where)) || null,
+      findFirst: async ({ where }: any) =>
+        db.agents.find((a) => matchWhere(a, where)) || null,
+      create: async ({ data }: any) => {
+        const a = { id: nextId("ag"), isActive: true, createdAt: new Date(), updatedAt: new Date(), ...data };
+        db.agents.push(a);
+        return a;
+      },
+      update: async ({ where, data }: any) => {
+        const idx = db.agents.findIndex((a) => matchWhere(a, where));
+        db.agents[idx] = applyData(db.agents[idx], data);
+        return db.agents[idx];
+      },
+      delete: async ({ where }: any) => {
+        db.agents = db.agents.filter((a) => !matchWhere(a, where));
+        return {};
+      }
     },
     agentTask: {
       findMany: async ({ where }: any) =>
@@ -460,6 +484,106 @@ function createInMemoryPrisma() {
         db.creativeItems = db.creativeItems.filter((c) => !matchWhere(c, where));
         return {};
       }
+    },
+    notification: {
+      findMany: async ({ where }: any) => db.notifications.filter((n) => matchWhere(n, where)),
+      create: async ({ data }: any) => {
+        const n = { id: nextId("notif"), read: false, createdAt: new Date(), ...data };
+        db.notifications.push(n);
+        return n;
+      },
+      updateMany: async ({ where, data }: any) => {
+        db.notifications = db.notifications.map((n) => (matchWhere(n, where) ? applyData(n, data) : n));
+        return { count: 1 };
+      },
+      deleteMany: async ({ where }: any) => {
+        db.notifications = db.notifications.filter((n) => !matchWhere(n, where));
+        return { count: 1 };
+      }
+    },
+    workflow: {
+      findMany: async ({ where }: any) => db.workflows.filter((w) => matchWhere(w, where)),
+      findFirst: async ({ where }: any) => db.workflows.find((w) => matchWhere(w, where)) || null,
+      create: async ({ data }: any) => {
+        const w = { id: nextId("wf"), createdAt: new Date(), updatedAt: new Date(), ...data };
+        db.workflows.push(w);
+        return w;
+      },
+      update: async ({ where, data }: any) => {
+        const idx = db.workflows.findIndex((w) => matchWhere(w, where));
+        db.workflows[idx] = applyData(db.workflows[idx], data);
+        return db.workflows[idx];
+      },
+      delete: async ({ where }: any) => {
+        db.workflows = db.workflows.filter((w) => !matchWhere(w, where));
+        return {};
+      }
+    },
+    userSettings: {
+      findUnique: async ({ where }: any) => db.userSettings.find((s) => matchWhere(s, where)) || null,
+      upsert: async ({ where, update, create }: any) => {
+        const idx = db.userSettings.findIndex((s) => matchWhere(s, where));
+        if (idx >= 0) {
+          db.userSettings[idx] = applyData(db.userSettings[idx], update);
+          return db.userSettings[idx];
+        }
+        const s = { id: nextId("us"), updatedAt: new Date(), ...create };
+        db.userSettings.push(s);
+        return s;
+      }
+    },
+    aIProviderConfiguration: {
+      findMany: async ({ where }: any) => db.providerConfigs.filter((c) => matchWhere(c, where)),
+      findUnique: async ({ where }: any) => {
+        const key = where.userId_provider;
+        if (key) {
+          return db.providerConfigs.find((c) => c.userId === key.userId && c.provider === key.provider) || null;
+        }
+        return db.providerConfigs.find((c) => matchWhere(c, where)) || null;
+      },
+      upsert: async ({ where, update, create }: any) => {
+        const key = where.userId_provider;
+        const idx = db.providerConfigs.findIndex(
+          (c) => c.userId === key.userId && c.provider === key.provider
+        );
+        if (idx >= 0) {
+          db.providerConfigs[idx] = applyData(db.providerConfigs[idx], update);
+          return db.providerConfigs[idx];
+        }
+        const c = { id: nextId("pc"), createdAt: new Date(), updatedAt: new Date(), ...create };
+        db.providerConfigs.push(c);
+        return c;
+      },
+      update: async ({ where, data }: any) => {
+        const idx = db.providerConfigs.findIndex((c) => matchWhere(c, where));
+        db.providerConfigs[idx] = applyData(db.providerConfigs[idx], data);
+        return db.providerConfigs[idx];
+      },
+      deleteMany: async ({ where }: any) => {
+        db.providerConfigs = db.providerConfigs.filter((c) => !matchWhere(c, where));
+        return { count: 1 };
+      }
+    },
+    generatedFile: {
+      findMany: async ({ where }: any) => db.generatedFiles.filter((g) => matchWhere(g, where)),
+      create: async ({ data }: any) => {
+        const g = { id: nextId("gf"), createdAt: new Date(), ...data };
+        db.generatedFiles.push(g);
+        return g;
+      }
+    },
+    verificationToken: {
+      findUnique: async ({ where }: any) => db.verificationTokens.find((v) => matchWhere(v, where)) || null,
+      create: async ({ data }: any) => {
+        const v = { id: nextId("vt"), createdAt: new Date(), ...data };
+        db.verificationTokens.push(v);
+        return v;
+      },
+      update: async ({ where, data }: any) => {
+        const idx = db.verificationTokens.findIndex((v) => matchWhere(v, where));
+        db.verificationTokens[idx] = applyData(db.verificationTokens[idx], data);
+        return db.verificationTokens[idx];
+      }
     }
   };
 
@@ -516,6 +640,56 @@ describe("AETHER AI Full-Stack Backend Suite", () => {
     const adminOk = await agent.get("/api/admin/overview");
     expect(adminOk.status).toBe(200);
     expect(adminOk.body.data.metrics.totalUsers).toBe(1);
+  });
+
+  it("handles cross-origin CORS preflight without redirects and supports full register/login/session/logout flow for Vercel production origin", async () => {
+    const vercelOrigin = "https://aether-ai-three-henna.vercel.app";
+
+    const preflight = await request(app)
+      .options("/api/auth/register")
+      .set("Origin", vercelOrigin)
+      .set("Access-Control-Request-Method", "POST")
+      .set("Access-Control-Request-Headers", "Content-Type");
+
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers["location"]).toBeUndefined();
+    expect(preflight.headers["access-control-allow-origin"]).toBe(vercelOrigin);
+    expect(preflight.headers["access-control-allow-credentials"]).toBe("true");
+    expect(preflight.headers["access-control-allow-methods"]).toContain("POST");
+
+    const agent = request.agent(app);
+    const reg = await agent
+      .post("/api/auth/register")
+      .set("Origin", vercelOrigin)
+      .send({
+        name: "Prod Tester",
+        email: "prodtest@aether.ai",
+        password: "StrongPassword123!"
+      });
+    expect(reg.status).toBe(201);
+    expect(reg.headers["access-control-allow-origin"]).toBe(vercelOrigin);
+    expect(reg.headers["access-control-allow-credentials"]).toBe("true");
+    expect(reg.headers["set-cookie"]?.[0]).toContain("HttpOnly");
+
+    const me = await agent.get("/api/auth/me").set("Origin", vercelOrigin);
+    expect(me.status).toBe(200);
+    expect(me.body.data.user.email).toBe("prodtest@aether.ai");
+
+    const logout = await agent.post("/api/auth/logout").set("Origin", vercelOrigin);
+    expect(logout.status).toBe(200);
+
+    const meAfterLogout = await agent.get("/api/auth/me").set("Origin", vercelOrigin);
+    expect(meAfterLogout.status).toBe(401);
+
+    const login = await agent
+      .post("/api/auth/login")
+      .set("Origin", vercelOrigin)
+      .send({ email: "prodtest@aether.ai", password: "StrongPassword123!" });
+    expect(login.status).toBe(200);
+
+    const meAfterLogin = await agent.get("/api/auth/me").set("Origin", vercelOrigin);
+    expect(meAfterLogin.status).toBe(200);
+    expect(meAfterLogin.body.data.user.email).toBe("prodtest@aether.ai");
   });
 
   it("persists conversations, streams responses via mocked Gemini/OpenAI adapters, and blocks silent provider fallback", async () => {

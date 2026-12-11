@@ -4,7 +4,9 @@ import {
   CheckCircle2,
   Pause,
   Play,
+  Plus,
   ShieldCheck,
+  Trash2,
   XCircle
 } from "lucide-react";
 import { apiRequest } from "../../lib/api";
@@ -14,6 +16,7 @@ import { Badge, Button, Card } from "../../components/ui/Primitives";
 
 interface AgentCatalogItem {
   id: string;
+  userId?: string | null;
   slug: string;
   name: string;
   type: string;
@@ -62,6 +65,11 @@ export function AgentsPage() {
   const [title, setTitle] = useState("");
   const [objective, setObjective] = useState("");
   const [projectId, setProjectId] = useState("");
+  const [showCreateAgent, setShowCreateAgent] = useState(false);
+  const [newAgentName, setNewAgentName] = useState("");
+  const [newAgentType, setNewAgentType] = useState<"RESEARCH" | "CODING" | "DEBUGGING" | "WRITING" | "PLANNING" | "REVIEW">("PLANNING");
+  const [newAgentDesc, setNewAgentDesc] = useState("");
+  const [newAgentPrompt, setNewAgentPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -143,16 +151,117 @@ export function AgentsPage() {
     }
   }
 
+  async function handleCreateCustomAgent(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      const res = await apiRequest<{ agent: AgentCatalogItem }>("/api/agents/catalog", {
+        method: "POST",
+        body: JSON.stringify({
+          name: newAgentName,
+          type: newAgentType,
+          description: newAgentDesc,
+          systemPrompt: newAgentPrompt,
+          allowedTools: ["read_project_file", "propose_file_edit", "web_search"]
+        })
+      });
+      setCatalog((p) => [...p, res.agent]);
+      setAgentSlug(res.agent.slug);
+      setNewAgentName("");
+      setNewAgentDesc("");
+      setNewAgentPrompt("");
+      setShowCreateAgent(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create custom agent.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="mx-auto max-w-6xl space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-          <Bot className="h-6 w-6 text-emerald-400" /> Agent Studio
-        </h1>
-        <p className="text-xs text-zinc-400">
-          Objective → Analysis → Plan → Breakdown → Tool Permission → Execution → Validation
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+            <Bot className="h-6 w-6 text-emerald-400" /> Agent Studio
+          </h1>
+          <p className="text-xs text-zinc-400">
+            Objective → Analysis → Plan → Breakdown → Tool Permission → Execution → Validation
+          </p>
+        </div>
+        <Button variant="secondary" size="sm" onClick={() => setShowCreateAgent((v) => !v)}>
+          <Plus className="h-3.5 w-3.5" /> {showCreateAgent ? "Close Agent Builder" : "New Custom Agent"}
+        </Button>
       </div>
+
+      {showCreateAgent && (
+        <Card>
+          <h2 className="text-sm font-semibold text-white mb-3">Create Custom Agent</h2>
+          <form onSubmit={handleCreateCustomAgent} className="space-y-3">
+            <div className="grid gap-3 md:grid-cols-2">
+              <input
+                required
+                value={newAgentName}
+                onChange={(e) => setNewAgentName(e.target.value)}
+                placeholder="Agent name (e.g. Security Auditor)"
+                className="rounded-xl border border-white/10 bg-[#07080d] px-3 py-2 text-sm text-white"
+              />
+              <select
+                value={newAgentType}
+                onChange={(e) => setNewAgentType(e.target.value as typeof newAgentType)}
+                className="rounded-xl border border-white/10 bg-[#07080d] px-3 py-2 text-sm text-white"
+              >
+                <option value="PLANNING">Planning</option>
+                <option value="RESEARCH">Research</option>
+                <option value="CODING">Coding</option>
+                <option value="DEBUGGING">Debugging</option>
+                <option value="WRITING">Writing</option>
+                <option value="REVIEW">Review</option>
+              </select>
+            </div>
+            <input
+              required
+              value={newAgentDesc}
+              onChange={(e) => setNewAgentDesc(e.target.value)}
+              placeholder="Short description..."
+              className="w-full rounded-xl border border-white/10 bg-[#07080d] px-3 py-2 text-sm text-white"
+            />
+            <textarea
+              required
+              rows={2}
+              value={newAgentPrompt}
+              onChange={(e) => setNewAgentPrompt(e.target.value)}
+              placeholder="System instructions for this agent..."
+              className="w-full rounded-xl border border-white/10 bg-[#07080d] p-3 text-sm text-white"
+            />
+            <Button type="submit" size="sm" disabled={busy}>
+              Save Custom Agent
+            </Button>
+          </form>
+          {catalog.some((a) => a.userId) && (
+            <div className="mt-4 border-t border-white/8 pt-3 space-y-1.5 text-xs">
+              <div className="text-zinc-400 font-semibold">Your Custom Agents</div>
+              {catalog
+                .filter((a) => a.userId)
+                .map((a) => (
+                  <div key={a.id} className="flex items-center justify-between rounded-lg bg-white/5 px-3 py-1.5">
+                    <span className="text-white">{a.name} ({a.type})</span>
+                    <button
+                      onClick={async () => {
+                        await apiRequest(`/api/agents/catalog/${a.id}`, { method: "DELETE" });
+                        setCatalog((p) => p.filter((x) => x.id !== a.id));
+                      }}
+                      className="text-zinc-400 hover:text-rose-400"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+            </div>
+          )}
+        </Card>
+      )}
 
       {/* Launch Form */}
       <Card glow>

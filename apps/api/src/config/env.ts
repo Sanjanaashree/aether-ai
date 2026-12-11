@@ -7,12 +7,10 @@ loadDotenv({ path: path.resolve(process.cwd(), "../../.env") });
 
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  PORT: z.coerce.number().int().positive().default(4000),
+  PORT: z.coerce.number().int().positive().default(3001),
   APP_URL: z.string().default("http://localhost:5173"),
-  API_URL: z.string().default("http://localhost:4000"),
-  DATABASE_URL: z
-    .string()
-    .default("postgresql://postgres:postgres@localhost:5432/aether_ai?schema=public"),
+  API_URL: z.string().default("http://localhost:3001"),
+  DATABASE_URL: z.string().optional().default(""),
   SESSION_SECRET: z
     .string()
     .min(16)
@@ -21,8 +19,11 @@ const EnvSchema = z.object({
     .string()
     .optional()
     .transform((v) => v === "true"),
+  GEMINI_API_KEY: z.string().optional().default(""),
   GOOGLE_API_KEY: z.string().optional().default(""),
+  GEMINI_MODEL: z.string().optional().default("gemini-2.5-flash"),
   OPENAI_API_KEY: z.string().optional().default(""),
+  OPENAI_MODEL: z.string().optional().default("gpt-4o-mini"),
   SEARCH_PROVIDER: z.enum(["none", "tavily", "serper"]).default("none"),
   TAVILY_API_KEY: z.string().optional().default(""),
   SERPER_API_KEY: z.string().optional().default(""),
@@ -40,10 +41,16 @@ const EnvSchema = z.object({
   REDIS_URL: z.string().optional().default("")
 });
 
-export const env = EnvSchema.parse(process.env);
+const parsed = EnvSchema.parse(process.env);
+
+export const env = {
+  ...parsed,
+  GEMINI_API_KEY: parsed.GEMINI_API_KEY || parsed.GOOGLE_API_KEY
+};
 
 export const capabilities = {
-  hasGoogle: () => env.GOOGLE_API_KEY.trim().length > 0,
+  hasDatabase: () => Boolean(env.DATABASE_URL.trim() || process.env.DATABASE_URL?.trim()),
+  hasGoogle: () => env.GEMINI_API_KEY.trim().length > 0,
   hasOpenAI: () => env.OPENAI_API_KEY.trim().length > 0,
   hasSearch: () =>
     (env.SEARCH_PROVIDER === "tavily" && env.TAVILY_API_KEY.trim().length > 0) ||

@@ -4,6 +4,7 @@ import {
   Bookmark,
   Check,
   Copy,
+  Download,
   Edit3,
   Paperclip,
   Plus,
@@ -351,11 +352,33 @@ export function ChatPage() {
               ))}
             </select>
           </div>
-          {messages.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={handleRegenerate} disabled={streaming}>
-              <RefreshCw className="h-3.5 w-3.5" /> Regenerate
-            </Button>
-          )}
+          <div className="flex items-center gap-2">
+            {activeId && messages.length > 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={async () => {
+                  const res = await apiRequest<{ markdown: string }>(
+                    `/api/conversations/${activeId}/export`
+                  );
+                  const blob = new Blob([res.markdown], { type: "text/markdown" });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `aether-chat-${activeId}.md`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+              >
+                <Download className="h-3.5 w-3.5" /> Export
+              </Button>
+            )}
+            {messages.length > 0 && (
+              <Button variant="ghost" size="sm" onClick={handleRegenerate} disabled={streaming}>
+                <RefreshCw className="h-3.5 w-3.5" /> Regenerate
+              </Button>
+            )}
+          </div>
         </div>
 
         {/* Messages */}

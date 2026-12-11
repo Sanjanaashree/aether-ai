@@ -1,3 +1,5 @@
+import { env } from "../config/env.js";
+import { decryptSecret } from "../lib/crypto.js";
 import { getPrisma } from "../lib/prisma.js";
 import { AppError } from "../middleware/security.js";
 import { GeminiAdapter } from "./adapters/gemini.js";
@@ -54,7 +56,25 @@ export class AetherModelGateway {
     }));
   }
 
-  resolveSelection(request: GatewayRequest): {
+  private async resolveUserApiKey(
+    userId: string,
+    provider: AIProviderId
+  ): Promise<string | undefined> {
+    try {
+      const prisma = getPrisma();
+      const cfg = await prisma.aIProviderConfiguration?.findUnique?.({
+        where: { userId_provider: { userId, provider } }
+      });
+      if (cfg?.isEnabled && cfg.encryptedKey) {
+        return decryptSecret(cfg.encryptedKey);
+      }
+    } catch {
+      // Fallback to server-side environment key
+    }
+    return undefined;
+  }
+
+  resolveSelection(request: GatewayRequest, hasUserOverride = false): {
     provider: AIProviderId;
     model: string;
     policy: "explicit" | "auto";
@@ -67,7 +87,7 @@ export class AetherModelGateway {
       const provider: AIProviderId =
         request.provider ?? modelDef?.provider ?? "gemini";
       const model =
-        requestedModel ?? (provider === "openai" ? "gpt-4o-mini" : "gemini-2.5-flash");
+        requestedModel ?? (provider === "openai" ? env.OPENAI_MODEL : env.GEMINI_MODEL);
 
       if (modelDef && request.provider && modelDef.provider !== request.provider) {
         throw new AppError(
@@ -79,11 +99,11 @@ export class AetherModelGateway {
 
       // Never silently switch providers when the user explicitly selected one.
       const adapter = this.adapters[provider];
-      if (!adapter.isConfigured()) {
+      if (!adapter.isConfigured() && !hasUserOverride) {
         throw new AppError(
           503,
           "PROVIDER_NOT_CONFIGURED",
-          `Selected provider '${provider}' is not configured. Add its API key in server environment variables.`
+          `Selected provider '${provider}' is not configured. Add its API key in server environment or Settings.`
         );
       }
 
@@ -101,16 +121,16 @@ export class AetherModelGateway {
     const adapter = this.adapters[chosen.provider];
     if (!adapter.isConfigured()) {
       const fallbackProvider = chosen.provider === "gemini" ? "openai" : "gemini";
-      if (!this.adapters[fallbackProvider].isConfigured()) {
+      if (!this.adapters[fallbackProvider].isConfigured() && !hasUserOverride) {
         throw new AppError(
           503,
           "NO_AI_PROVIDER_CONFIGURED",
-          "No AI provider API keys are configured. Set GOOGLE_API_KEY or OPENAI_API_KEY."
+          "No AI provider API keys are configured. Set GEMINI_API_KEY or OPENAI_API_KEY (or add a key in Settings)."
         );
       }
       return {
         provider: fallbackProvider,
-        model: fallbackProvider === "openai" ? "gpt-4o-mini" : "gemini-2.5-flash",
+        model: fallbackProvider === "openai" ? env.OPENAI_MODEL : env.GEMINI_MODEL,
         policy: "auto"
       };
     }
@@ -163,8 +183,17 @@ export class AetherModelGateway {
   }
 
   async generate(request: GatewayRequest): Promise<GatewayResponse> {
-    const { provider, model } = this.resolveSelection(request);
+    const tentativeProvider: AIProviderId =
+      request.provider ??
+      (request.model ? getModelDefinition(request.model)?.provider : undefined) ??
+      "gemini";
+    const apiKeyOverride = await this.resolveUserApiKey(request.userId, tentativeProvider);
+    const { provider, model } = this.resolveSelection(request, Boolean(apiKeyOverride));
     const adapter = this.adapters[provider];
+    const resolvedKey =
+      provider === tentativeProvider
+        ? apiKeyOverride
+        : await this.resolveUserApiKey(request.userId, provider);
     const timeoutMs = request.timeoutMs ?? 60_000;
     const start = Date.now();
     let lastError: unknown;
@@ -179,6 +208,7 @@ export class AetherModelGateway {
           messages: request.messages,
           temperature: request.temperature,
           maxTokens: request.maxTokens,
+          apiKeyOverride: resolvedKey,
           signal: controller.signal
         });
         clearTimeout(timer);
@@ -233,8 +263,17 @@ export class AetherModelGateway {
   }
 
   async *stream(request: GatewayRequest): AsyncGenerator<GatewayStreamEvent> {
-    const { provider, model } = this.resolveSelection(request);
+    const tentativeProvider: AIProviderId =
+      request.provider ??
+      (request.model ? getModelDefinition(request.model)?.provider : undefined) ??
+      "gemini";
+    const apiKeyOverride = await this.resolveUserApiKey(request.userId, tentativeProvider);
+    const { provider, model } = this.resolveSelection(request, Boolean(apiKeyOverride));
     const adapter = this.adapters[provider];
+    const resolvedKey =
+      provider === tentativeProvider
+        ? apiKeyOverride
+        : await this.resolveUserApiKey(request.userId, provider);
     const timeoutMs = request.timeoutMs ?? 90_000;
     const start = Date.now();
     const controller = new AbortController();
@@ -253,6 +292,7 @@ export class AetherModelGateway {
         messages: request.messages,
         temperature: request.temperature,
         maxTokens: request.maxTokens,
+        apiKeyOverride: resolvedKey,
         signal: controller.signal
       })) {
         if (chunk.delta) {

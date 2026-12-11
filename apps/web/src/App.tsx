@@ -7,18 +7,28 @@ import { ChatPage } from "./pages/app/ChatPage";
 import { CodingPage } from "./pages/app/CodingPage";
 import { CreativePage } from "./pages/app/CreativePage";
 import { DashboardPage } from "./pages/app/DashboardPage";
+import { DocumentsPage } from "./pages/app/DocumentsPage";
 import { FilesPage } from "./pages/app/FilesPage";
 import { HistoryPage } from "./pages/app/HistoryPage";
+import { KnowledgePage } from "./pages/app/KnowledgePage";
 import { ModelsPage } from "./pages/app/ModelsPage";
+import { NotificationsPage } from "./pages/app/NotificationsPage";
 import { ProjectsPage } from "./pages/app/ProjectsPage";
 import { ResearchPage } from "./pages/app/ResearchPage";
 import { SettingsPage } from "./pages/app/SettingsPage";
+import { UsagePage } from "./pages/app/UsagePage";
+import { WorkflowsPage } from "./pages/app/WorkflowsPage";
 import { AboutPage } from "./pages/public/AboutPage";
+import { ContactPage } from "./pages/public/ContactPage";
+import { FaqPage } from "./pages/public/FaqPage";
 import { FeaturesPage } from "./pages/public/FeaturesPage";
+import { ForgotPasswordPage } from "./pages/public/ForgotPasswordPage";
 import { LandingPage } from "./pages/public/LandingPage";
+import { PrivacyPage, TermsPage } from "./pages/public/LegalPages";
 import { LoginPage } from "./pages/public/LoginPage";
 import { PricingPage } from "./pages/public/PricingPage";
 import { RegisterPage } from "./pages/public/RegisterPage";
+import { ResetPasswordPage } from "./pages/public/ResetPasswordPage";
 import { useAuthStore } from "./store/useAuthStore";
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -57,8 +67,14 @@ export function App() {
         <Route path="/features" element={<FeaturesPage />} />
         <Route path="/pricing" element={<PricingPage />} />
         <Route path="/about" element={<AboutPage />} />
+        <Route path="/faq" element={<FaqPage />} />
+        <Route path="/contact" element={<ContactPage />} />
+        <Route path="/terms" element={<TermsPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
 
         {/* Authenticated Application */}
         <Route
@@ -71,12 +87,17 @@ export function App() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/chat" element={<ChatPage />} />
           <Route path="/research" element={<ResearchPage />} />
+          <Route path="/knowledge" element={<KnowledgePage />} />
           <Route path="/creative" element={<CreativePage />} />
           <Route path="/coding" element={<CodingPage />} />
+          <Route path="/documents" element={<DocumentsPage />} />
           <Route path="/agents" element={<AgentsPage />} />
+          <Route path="/workflows" element={<WorkflowsPage />} />
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/files" element={<FilesPage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/history" element={<HistoryPage />} />
+          <Route path="/usage" element={<UsagePage />} />
           <Route path="/models" element={<ModelsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
 

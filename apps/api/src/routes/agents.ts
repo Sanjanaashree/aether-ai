@@ -3,7 +3,13 @@ import { z } from "zod";
 import type { AIProviderId } from "../gateway/types.js";
 import { getPrisma } from "../lib/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
-import { AppError, sendSuccess, validateBody, writeAuditLog } from "../middleware/security.js";
+import {
+  AppError,
+  createUserNotification,
+  sendSuccess,
+  validateBody,
+  writeAuditLog
+} from "../middleware/security.js";
 import { planAgentTask, runNextAgentSteps } from "../services/agents.js";
 
 export const agentsRouter = Router();
@@ -24,13 +30,89 @@ const DecisionSchema = z.object({
   decision: z.enum(["approve", "reject"])
 });
 
-agentsRouter.get("/catalog", async (_req, res, next) => {
+const AgentPayloadSchema = z.object({
+  name: z.string().min(2).max(100),
+  type: z.enum(["RESEARCH", "CODING", "DEBUGGING", "WRITING", "PLANNING", "REVIEW"]),
+  description: z.string().min(4).max(500),
+  systemPrompt: z.string().min(5).max(8000),
+  allowedTools: z.array(z.string()).default(["read_project_file"]),
+  memoryJson: z.record(z.unknown()).optional()
+});
+
+agentsRouter.get("/catalog", async (req, res, next) => {
   try {
     const agents = await getPrisma().agent.findMany({
-      where: { isActive: true },
+      where: {
+        isActive: true,
+        OR: [{ userId: null }, { userId: req.authUser!.id }]
+      },
       orderBy: { name: "asc" }
     });
     sendSuccess(res, { agents });
+  } catch (err) {
+    next(err);
+  }
+});
+
+agentsRouter.post("/catalog", validateBody(AgentPayloadSchema), async (req, res, next) => {
+  try {
+    const body = req.body as z.infer<typeof AgentPayloadSchema>;
+    const slugBase = body.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    const agent = await getPrisma().agent.create({
+      data: {
+        userId: req.authUser!.id,
+        slug: `${slugBase}-${Date.now().toString(36)}`,
+        name: body.name.trim(),
+        type: body.type,
+        description: body.description.trim(),
+        systemPrompt: body.systemPrompt.trim(),
+        allowedTools: body.allowedTools as object,
+        memoryJson: (body.memoryJson || {}) as object
+      }
+    });
+    sendSuccess(res, { agent }, 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+agentsRouter.patch("/catalog/:id", validateBody(AgentPayloadSchema.partial()), async (req, res, next) => {
+  try {
+    const prisma = getPrisma();
+    const existing = await prisma.agent.findFirst({
+      where: { id: String(req.params.id), userId: req.authUser!.id }
+    });
+    if (!existing) throw new AppError(404, "AGENT_NOT_FOUND", "Custom agent not found.");
+    const body = req.body as Partial<z.infer<typeof AgentPayloadSchema>>;
+    const agent = await prisma.agent.update({
+      where: { id: existing.id },
+      data: {
+        ...(body.name ? { name: body.name.trim() } : {}),
+        ...(body.type ? { type: body.type } : {}),
+        ...(body.description ? { description: body.description.trim() } : {}),
+        ...(body.systemPrompt ? { systemPrompt: body.systemPrompt.trim() } : {}),
+        ...(body.allowedTools ? { allowedTools: body.allowedTools as object } : {}),
+        ...(body.memoryJson ? { memoryJson: body.memoryJson as object } : {})
+      }
+    });
+    sendSuccess(res, { agent });
+  } catch (err) {
+    next(err);
+  }
+});
+
+agentsRouter.delete("/catalog/:id", async (req, res, next) => {
+  try {
+    const prisma = getPrisma();
+    const existing = await prisma.agent.findFirst({
+      where: { id: String(req.params.id), userId: req.authUser!.id }
+    });
+    if (!existing) throw new AppError(404, "AGENT_NOT_FOUND", "Custom agent not found.");
+    await prisma.agent.delete({ where: { id: existing.id } });
+    sendSuccess(res, { deleted: true });
   } catch (err) {
     next(err);
   }
@@ -99,6 +181,24 @@ agentsRouter.post("/tasks", validateBody(CreateTaskSchema), async (req, res, nex
       planned.status === "RUNNING"
         ? await runNextAgentSteps({ taskId: planned.id, userId })
         : planned;
+
+    if (finalTask.status === "COMPLETED") {
+      await createUserNotification({
+        userId,
+        type: "SUCCESS",
+        title: `Agent completed: ${finalTask.title}`,
+        message: "Task finished and validated output is ready.",
+        link: "/agents"
+      });
+    } else if (finalTask.status === "AWAITING_APPROVAL") {
+      await createUserNotification({
+        userId,
+        type: "WARNING",
+        title: `Approval needed: ${finalTask.title}`,
+        message: "Agent requested permission to run a sensitive tool.",
+        link: "/agents"
+      });
+    }
 
     sendSuccess(res, { task: finalTask }, 201);
   } catch (err) {

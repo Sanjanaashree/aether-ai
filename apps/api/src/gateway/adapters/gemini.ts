@@ -40,15 +40,16 @@ export class GeminiAdapter implements ProviderAdapter {
     return capabilities.hasGoogle();
   }
 
-  private getClient(): GoogleGenerativeAI {
-    if (!this.isConfigured()) {
+  private getClient(apiKeyOverride?: string): GoogleGenerativeAI {
+    const key = apiKeyOverride?.trim() || env.GEMINI_API_KEY.trim();
+    if (!key) {
       throw new AppError(
         503,
         "PROVIDER_NOT_CONFIGURED",
-        "Google Gemini API key (GOOGLE_API_KEY) is not configured on the server."
+        "Google Gemini API key (GEMINI_API_KEY) is not configured on the server or in user settings."
       );
     }
-    return new GoogleGenerativeAI(env.GOOGLE_API_KEY);
+    return new GoogleGenerativeAI(key);
   }
 
   async generate(request: {
@@ -57,9 +58,10 @@ export class GeminiAdapter implements ProviderAdapter {
     messages: GatewayMessageInput[];
     temperature?: number;
     maxTokens?: number;
+    apiKeyOverride?: string;
     signal?: AbortSignal;
   }) {
-    const client = this.getClient();
+    const client = this.getClient(request.apiKeyOverride);
     const model = client.getGenerativeModel({
       model: request.model,
       systemInstruction: request.systemPrompt
@@ -90,9 +92,10 @@ export class GeminiAdapter implements ProviderAdapter {
     messages: GatewayMessageInput[];
     temperature?: number;
     maxTokens?: number;
+    apiKeyOverride?: string;
     signal?: AbortSignal;
   }) {
-    const client = this.getClient();
+    const client = this.getClient(request.apiKeyOverride);
     const model = client.getGenerativeModel({
       model: request.model,
       systemInstruction: request.systemPrompt

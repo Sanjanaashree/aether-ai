@@ -70,12 +70,17 @@ export function LoginPage() {
             </Button>
           </form>
 
-          <p className="mt-5 text-center text-xs text-zinc-400">
-            New to AETHER AI?{" "}
-            <Link to="/register" className="text-violet-400 hover:underline">
-              Create an account
+          <div className="mt-5 flex items-center justify-between text-xs text-zinc-400">
+            <Link to="/forgot-password" className="text-cyan-400 hover:underline">
+              Forgot password?
             </Link>
-          </p>
+            <span>
+              New?{" "}
+              <Link to="/register" className="text-violet-400 hover:underline">
+                Create account
+              </Link>
+            </span>
+          </div>
         </Card>
       </div>
     </div>

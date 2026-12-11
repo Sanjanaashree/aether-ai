@@ -25,16 +25,19 @@ export function DashboardPage() {
   const [conversations, setConversations] = useState<Array<{ id: string; title: string; model: string; updatedAt: string }>>([]);
   const [projects, setProjects] = useState<Array<{ id: string; name: string; language: string; updatedAt: string }>>([]);
   const [tasks, setTasks] = useState<Array<{ id: string; title: string; status: string; agent?: { name: string } }>>([]);
+  const [documents, setDocuments] = useState<Array<{ id: string; title: string; filename: string; sourceModule: string }>>([]);
 
   useEffect(() => {
     Promise.all([
       apiRequest<{ conversations: typeof conversations }>("/api/conversations").catch(() => ({ conversations: [] })),
       apiRequest<{ projects: typeof projects }>("/api/projects").catch(() => ({ projects: [] })),
-      apiRequest<{ tasks: typeof tasks }>("/api/agents/tasks").catch(() => ({ tasks: [] }))
-    ]).then(([c, p, t]) => {
+      apiRequest<{ tasks: typeof tasks }>("/api/agents/tasks").catch(() => ({ tasks: [] })),
+      apiRequest<{ documents: typeof documents }>("/api/creative/documents").catch(() => ({ documents: [] }))
+    ]).then(([c, p, t, d]) => {
       setConversations(c.conversations.slice(0, 5));
       setProjects(p.projects.slice(0, 4));
       setTasks(t.tasks.slice(0, 4));
+      setDocuments(d.documents.slice(0, 4));
     });
   }, []);
 
@@ -195,6 +198,26 @@ export function DashboardPage() {
                 <Badge tone={t.status === "COMPLETED" ? "emerald" : "amber"}>{t.status}</Badge>
               </div>
             ))}
+            <div className="pt-2 border-t border-white/8 space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-semibold text-zinc-300">
+                <span>Recent Generated Files</span>
+                <Link to="/documents" className="text-violet-400 hover:underline">All</Link>
+              </div>
+              {documents.length === 0 ? (
+                <p className="text-xs text-zinc-500">No generated files yet.</p>
+              ) : (
+                documents.map((d) => (
+                  <Link
+                    key={d.id}
+                    to="/documents"
+                    className="flex items-center justify-between rounded-lg bg-white/5 px-2.5 py-1.5 text-xs hover:bg-white/10"
+                  >
+                    <span className="truncate text-zinc-200">{d.title}</span>
+                    <Badge tone="cyan">{d.sourceModule}</Badge>
+                  </Link>
+                ))
+              )}
+            </div>
             <div className="pt-2 border-t border-white/8 space-y-1.5">
               {models.slice(0, 4).map((m) => (
                 <div key={m.id} className="flex items-center justify-between text-xs">

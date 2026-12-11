@@ -13,6 +13,7 @@ import { requireAuth, SESSION_COOKIE_NAME } from "../middleware/auth.js";
 import {
   AppError,
   createRateLimiter,
+  createUserNotification,
   sendSuccess,
   validateBody,
   writeAuditLog
@@ -37,13 +38,20 @@ const LoginSchema = z.object({
   password: z.string().min(1)
 });
 
+function getSessionCookieOptions() {
+  const isCrossSiteHttps = env.COOKIE_SECURE || env.NODE_ENV === "production";
+  return {
+    httpOnly: true,
+    sameSite: (isCrossSiteHttps ? "none" : "lax") as "none" | "lax",
+    secure: isCrossSiteHttps,
+    path: "/"
+  };
+}
+
 function setSessionCookie(res: import("express").Response, signedToken: string) {
   res.cookie(SESSION_COOKIE_NAME, signedToken, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: env.COOKIE_SECURE || env.NODE_ENV === "production",
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-    path: "/"
+    ...getSessionCookieOptions(),
+    maxAge: 7 * 24 * 60 * 60 * 1000
   });
 }
 
@@ -92,6 +100,13 @@ authRouter.post("/register", authLimiter, validateBody(RegisterSchema), async (r
       resource: "User",
       resourceId: user.id,
       ipAddress: req.ip
+    });
+    await createUserNotification({
+      userId: user.id,
+      type: "INFO",
+      title: "Welcome to AETHER AI",
+      message: "Your Intelligence OS workspace is ready. Configure API keys in Settings or start chatting.",
+      link: "/settings"
     });
 
     sendSuccess(
@@ -177,7 +192,7 @@ authRouter.post("/logout", async (req, res, next) => {
         where: { tokenHash: req.sessionTokenHash }
       });
     }
-    res.clearCookie(SESSION_COOKIE_NAME, { path: "/" });
+    res.clearCookie(SESSION_COOKIE_NAME, getSessionCookieOptions());
     sendSuccess(res, { loggedOut: true });
   } catch (err) {
     next(err);
@@ -201,6 +216,148 @@ authRouter.get("/me", requireAuth, async (req, res, next) => {
     });
     if (!user) throw new AppError(404, "USER_NOT_FOUND", "User not found.");
     sendSuccess(res, { user });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const ForgotPasswordSchema = z.object({
+  email: z.string().email()
+});
+
+const ResetPasswordSchema = z.object({
+  token: z.string().min(16),
+  newPassword: z.string().min(8).max(128)
+});
+
+authRouter.post("/forgot-password", authLimiter, validateBody(ForgotPasswordSchema), async (req, res, next) => {
+  try {
+    const prisma = getPrisma();
+    const { email } = req.body as z.infer<typeof ForgotPasswordSchema>;
+    const normalized = email.toLowerCase().trim();
+    const user = await prisma.user.findUnique({ where: { email: normalized } });
+
+    let resetTokenPreview: string | undefined;
+    if (user) {
+      const rawToken = generateSessionToken();
+      await prisma.verificationToken.create({
+        data: {
+          userId: user.id,
+          tokenHash: hashToken(rawToken),
+          type: "PASSWORD_RESET",
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000)
+        }
+      });
+      await writeAuditLog({
+        userId: user.id,
+        action: "PASSWORD_RESET_REQUESTED",
+        resource: "User",
+        resourceId: user.id,
+        ipAddress: req.ip
+      });
+      if (env.NODE_ENV !== "production") {
+        resetTokenPreview = rawToken;
+      }
+    }
+
+    sendSuccess(res, {
+      message:
+        "If an account exists for that email, a password reset token has been generated. (SMTP email delivery requires mail provider configuration.)",
+      ...(resetTokenPreview ? { devResetToken: resetTokenPreview } : {})
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post("/reset-password", authLimiter, validateBody(ResetPasswordSchema), async (req, res, next) => {
+  try {
+    const prisma = getPrisma();
+    const { token, newPassword } = req.body as z.infer<typeof ResetPasswordSchema>;
+    const tokenHash = hashToken(token);
+    const record = await prisma.verificationToken.findUnique({
+      where: { tokenHash }
+    });
+
+    if (
+      !record ||
+      record.type !== "PASSWORD_RESET" ||
+      record.usedAt ||
+      record.expiresAt <= new Date()
+    ) {
+      throw new AppError(400, "INVALID_RESET_TOKEN", "Password reset token is invalid or expired.");
+    }
+
+    await prisma.user.update({
+      where: { id: record.userId },
+      data: { passwordHash: hashPassword(newPassword) }
+    });
+    await prisma.verificationToken.update({
+      where: { id: record.id },
+      data: { usedAt: new Date() }
+    });
+    await prisma.session.deleteMany({ where: { userId: record.userId } });
+
+    await writeAuditLog({
+      userId: record.userId,
+      action: "PASSWORD_RESET_COMPLETED",
+      resource: "User",
+      resourceId: record.userId,
+      ipAddress: req.ip
+    });
+
+    sendSuccess(res, { reset: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post("/verify-email/request", requireAuth, async (req, res, next) => {
+  try {
+    const prisma = getPrisma();
+    const rawToken = generateSessionToken();
+    await prisma.verificationToken.create({
+      data: {
+        userId: req.authUser!.id,
+        tokenHash: hashToken(rawToken),
+        type: "EMAIL_VERIFY",
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000)
+      }
+    });
+    sendSuccess(res, {
+      message: "Verification token generated. Configure SMTP for automated delivery.",
+      ...(env.NODE_ENV !== "production" ? { devVerifyToken: rawToken } : {})
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post("/verify-email/confirm", async (req, res, next) => {
+  try {
+    const prisma = getPrisma();
+    const token = String(req.body?.token || "");
+    if (!token) throw new AppError(400, "TOKEN_REQUIRED", "Verification token required.");
+    const record = await prisma.verificationToken.findUnique({
+      where: { tokenHash: hashToken(token) }
+    });
+    if (
+      !record ||
+      record.type !== "EMAIL_VERIFY" ||
+      record.usedAt ||
+      record.expiresAt <= new Date()
+    ) {
+      throw new AppError(400, "INVALID_TOKEN", "Verification token is invalid or expired.");
+    }
+    await prisma.user.update({
+      where: { id: record.userId },
+      data: { emailVerified: true }
+    });
+    await prisma.verificationToken.update({
+      where: { id: record.id },
+      data: { usedAt: new Date() }
+    });
+    sendSuccess(res, { verified: true });
   } catch (err) {
     next(err);
   }

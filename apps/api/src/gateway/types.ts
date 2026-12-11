@@ -85,6 +85,7 @@ export interface ProviderAdapter {
     messages: GatewayMessageInput[];
     temperature?: number;
     maxTokens?: number;
+    apiKeyOverride?: string;
     signal?: AbortSignal;
   }): Promise<{
     content: string;
@@ -97,6 +98,7 @@ export interface ProviderAdapter {
     messages: GatewayMessageInput[];
     temperature?: number;
     maxTokens?: number;
+    apiKeyOverride?: string;
     signal?: AbortSignal;
   }): AsyncGenerator<{
     delta?: string;

@@ -12,7 +12,9 @@ export function PublicNav() {
     { to: "/", label: "Overview" },
     { to: "/features", label: "Features" },
     { to: "/pricing", label: "Pricing" },
-    { to: "/about", label: "About" }
+    { to: "/about", label: "About" },
+    { to: "/faq", label: "FAQ" },
+    { to: "/contact", label: "Contact" }
   ];
 
   return (

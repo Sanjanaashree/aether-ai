@@ -15,6 +15,8 @@ const CreativeTextSchema = z.object({
   category: z.enum([
     "article",
     "blog",
+    "email",
+    "brainstorm",
     "rewrite",
     "summarize",
     "translate",
@@ -42,6 +44,19 @@ creativeRouter.get("/capabilities", (_req, res) => {
   sendSuccess(res, { image: getImageProviderStatus() });
 });
 
+creativeRouter.get("/documents", async (req, res, next) => {
+  try {
+    const documents = await getPrisma().generatedFile.findMany({
+      where: { userId: req.authUser!.id },
+      orderBy: { createdAt: "desc" },
+      take: 60
+    });
+    sendSuccess(res, { documents });
+  } catch (err) {
+    next(err);
+  }
+});
+
 creativeRouter.get("/", async (req, res, next) => {
   try {
     const items = await getPrisma().creativeItem.findMany({
@@ -64,6 +79,8 @@ creativeRouter.post("/generate", validateBody(CreativeTextSchema), async (req, r
     const instructionByCat: Record<string, string> = {
       article: "Write a well-structured, publication-grade article.",
       blog: "Write an engaging, SEO-friendly blog post with clear headings.",
+      email: "Draft a clear, persuasive, ready-to-send email with subject line.",
+      brainstorm: "Generate structured, high-leverage ideas grouped by theme.",
       rewrite: "Rewrite the provided text to improve clarity, flow, and impact.",
       summarize: "Provide a concise, accurate executive summary with key takeaways.",
       translate: `Translate accurately into ${body.targetLanguage || "English"} preserving meaning and tone.`,
@@ -97,6 +114,21 @@ creativeRouter.post("/generate", validateBody(CreativeTextSchema), async (req, r
         model: aiRes.model
       }
     });
+
+    try {
+      await prisma.generatedFile.create({
+        data: {
+          userId,
+          projectId: body.projectId ?? null,
+          sourceModule: "creative",
+          title: body.title.trim(),
+          filename: `${body.title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")}.md`,
+          content: aiRes.content
+        }
+      });
+    } catch {
+      // Optional GeneratedFile mirror
+    }
 
     sendSuccess(res, { item, usage: aiRes.usage }, 201);
   } catch (err) {

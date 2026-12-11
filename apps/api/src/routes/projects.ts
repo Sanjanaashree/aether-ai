@@ -12,7 +12,8 @@ projectsRouter.use(requireAuth);
 const CreateProjectSchema = z.object({
   name: z.string().min(1).max(120),
   description: z.string().max(1000).optional(),
-  language: z.string().max(40).optional()
+  language: z.string().max(40).optional(),
+  status: z.enum(["ACTIVE", "COMPLETED", "ARCHIVED"]).optional()
 });
 
 const UpsertFileSchema = z.object({
@@ -24,8 +25,23 @@ const UpsertFileSchema = z.object({
 
 projectsRouter.get("/", async (req, res, next) => {
   try {
+    const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    const status = typeof req.query.status === "string" ? req.query.status : "";
     const projects = await getPrisma().project.findMany({
-      where: { userId: req.authUser!.id },
+      where: {
+        userId: req.authUser!.id,
+        ...(status && ["ACTIVE", "COMPLETED", "ARCHIVED"].includes(status)
+          ? { status: status as "ACTIVE" | "COMPLETED" | "ARCHIVED" }
+          : {}),
+        ...(q
+          ? {
+              OR: [
+                { name: { contains: q, mode: "insensitive" } },
+                { description: { contains: q, mode: "insensitive" } }
+              ]
+            }
+          : {})
+      },
       orderBy: { updatedAt: "desc" },
       include: {
         _count: { select: { files: true, conversations: true, agentTasks: true } }
@@ -107,7 +123,8 @@ projectsRouter.patch("/:id", validateBody(CreateProjectSchema.partial()), async 
       data: {
         ...(body.name ? { name: body.name.trim() } : {}),
         ...(body.description !== undefined ? { description: body.description?.trim() || null } : {}),
-        ...(body.language ? { language: body.language } : {})
+        ...(body.language ? { language: body.language } : {}),
+        ...(body.status ? { status: body.status } : {})
       }
     });
     sendSuccess(res, { project });

@@ -87,7 +87,29 @@ export async function writeAuditLog(params: {
       }
     });
   } catch {
-    // Audit log failure must not crash primary request handling when DB is unavailable
+    // Audit log failure must not crash primary request handling
+  }
+}
+
+export async function createUserNotification(params: {
+  userId: string;
+  type?: "INFO" | "SUCCESS" | "WARNING" | "ERROR";
+  title: string;
+  message: string;
+  link?: string;
+}): Promise<void> {
+  try {
+    await getPrisma().notification.create({
+      data: {
+        userId: params.userId,
+        type: params.type ?? "INFO",
+        title: params.title,
+        message: params.message,
+        link: params.link ?? null
+      }
+    });
+  } catch {
+    // Notification failure must not crash primary request
   }
 }
 
@@ -119,12 +141,30 @@ export function errorHandler(
     });
   }
 
-  const message = err instanceof Error ? err.message : "Internal server error";
+  const rawMsg = err instanceof Error ? err.message : "Internal server error";
+  const errName = err instanceof Error ? err.name : "";
+
+  if (
+    errName.includes("PrismaClientInitializationError") ||
+    rawMsg.includes("Environment variable not found: DATABASE_URL") ||
+    rawMsg.includes("Can't reach database server") ||
+    rawMsg.includes("does not exist in the current database")
+  ) {
+    return res.status(503).json({
+      ok: false,
+      error: {
+        code: "DATABASE_UNAVAILABLE",
+        message:
+          "PostgreSQL database is unavailable or unmigrated. Verify DATABASE_URL in .env and run Prisma migrations."
+      }
+    });
+  }
+
   return res.status(500).json({
     ok: false,
     error: {
       code: "INTERNAL_ERROR",
-      message: process.env.NODE_ENV === "production" ? "Internal server error" : message
+      message: process.env.NODE_ENV === "production" ? "Internal server error" : rawMsg
     }
   });
 }

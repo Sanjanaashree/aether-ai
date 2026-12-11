@@ -141,7 +141,15 @@ export function LandingPage() {
       </section>
 
       <footer className="border-t border-white/8 py-8 text-center text-xs text-zinc-500">
-        AETHER AI — Independent Full-Stack AI Workspace. Official Gemini & OpenAI SDK Gateway.
+        <div>AETHER AI — Independent Full-Stack AI Workspace. Official Gemini & OpenAI SDK Gateway.</div>
+        <div className="mt-2 flex items-center justify-center gap-4 text-zinc-400">
+          <Link to="/features" className="hover:text-white">Features</Link>
+          <Link to="/pricing" className="hover:text-white">Pricing</Link>
+          <Link to="/faq" className="hover:text-white">FAQ</Link>
+          <Link to="/contact" className="hover:text-white">Contact</Link>
+          <Link to="/terms" className="hover:text-white">Terms</Link>
+          <Link to="/privacy" className="hover:text-white">Privacy</Link>
+        </div>
       </footer>
     </div>
   );

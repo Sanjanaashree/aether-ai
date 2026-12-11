@@ -20,6 +20,8 @@ interface CreativeItem {
 const CATEGORIES = [
   { id: "article", label: "Article" },
   { id: "blog", label: "Blog Post" },
+  { id: "email", label: "Email Draft" },
+  { id: "brainstorm", label: "Brainstorming" },
   { id: "rewrite", label: "Rewrite" },
   { id: "summarize", label: "Summarize" },
   { id: "translate", label: "Translate" },
