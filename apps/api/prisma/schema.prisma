@@ -7,6 +7,300 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model User {
+  id            String           @id @default(cuid())
+  email         String           @unique
+  name          String
+  passwordHash  String
+  role          UserRole         @default(USER)
+  status        UserStatus       @default(ACTIVE)
+  avatarUrl     String?
+  preferences   Json?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  lastActiveAt  DateTime?
+  agentTasks    AgentTask[]
+  attachments   Attachment[]
+  auditLogs     AuditLog[]
+  conversations Conversation[]
+  creativeItems CreativeItem[]
+  modelUsages   ModelUsage[]
+  projects      Project[]
+  researchNotes ResearchReport[]
+  sessions      Session[]
+  subscription  Subscription?
+  workflows     Workflow[]
+
+  @@index([role])
+  @@index([status])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Project {
+  id            String         @id @default(cuid())
+  userId        String
+  name          String
+  description   String?
+  language      String?        @default("typescript")
+  version       Int            @default(1)
+  metadata      Json?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  agentTasks    AgentTask[]
+  conversations Conversation[]
+  creativeItems CreativeItem[]
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  files         ProjectFile[]
+
+  @@index([userId, updatedAt])
+}
+
+model ProjectFile {
+  id        String   @id @default(cuid())
+  projectId String
+  path      String
+  name      String
+  folder    String   @default("/")
+  mimeType  String   @default("text/plain")
+  content   String   @default("")
+  sizeBytes Int      @default(0)
+  version   Int      @default(1)
+  isFolder  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, path])
+  @@index([projectId])
+}
+
+model Conversation {
+  id        String           @id @default(cuid())
+  userId    String
+  projectId String?
+  title     String           @default("New Conversation")
+  mode      ConversationMode @default(CHAT)
+  provider  String           @default("gemini")
+  model     String           @default("gemini-2.5-flash")
+  isSaved   Boolean          @default(false)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  project   Project?         @relation(fields: [projectId], references: [id])
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  Message[]
+
+  @@index([userId, updatedAt])
+  @@index([projectId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  role           MessageRole
+  content        String
+  provider       String?
+  model          String?
+  inputTokens    Int          @default(0)
+  outputTokens   Int          @default(0)
+  estimatedCost  Float        @default(0)
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  attachments    Attachment[]
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model Attachment {
+  id            String   @id @default(cuid())
+  userId        String
+  messageId     String?
+  filename      String
+  storageKey    String
+  mimeType      String
+  sizeBytes     Int
+  extractedText String?
+  createdAt     DateTime @default(now())
+  message       Message? @relation(fields: [messageId], references: [id])
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([messageId])
+}
+
+model AIProvider {
+  id           String         @id @default(cuid())
+  slug         String         @unique
+  name         String
+  status       ProviderStatus @default(UNCONFIGURED)
+  defaultModel String
+  modelsJson   Json
+  rateLimitRpm Int            @default(60)
+  lastHealthAt DateTime?
+  lastError    String?
+  updatedAt    DateTime       @updatedAt
+}
+
+model ModelUsage {
+  id            String   @id @default(cuid())
+  userId        String
+  provider      String
+  model         String
+  module        String   @default("chat")
+  inputTokens   Int      @default(0)
+  outputTokens  Int      @default(0)
+  totalTokens   Int      @default(0)
+  estimatedCost Float    @default(0)
+  latencyMs     Int      @default(0)
+  success       Boolean  @default(true)
+  errorCode     String?
+  createdAt     DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([provider, model])
+  @@index([createdAt])
+}
+
+model Agent {
+  id           String      @id @default(cuid())
+  slug         String      @unique
+  name         String
+  type         AgentType
+  description  String
+  systemPrompt String
+  allowedTools Json
+  isActive     Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  tasks        AgentTask[]
+}
+
+model AgentTask {
+  id          String     @id @default(cuid())
+  userId      String
+  agentId     String
+  projectId   String?
+  title       String
+  objective   String
+  status      TaskStatus @default(PENDING)
+  currentStep Int        @default(0)
+  planJson    Json?
+  stepsJson   Json?
+  result      String?
+  error       String?
+  provider    String     @default("gemini")
+  model       String     @default("gemini-2.5-flash")
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  completedAt DateTime?
+  agent       Agent      @relation(fields: [agentId], references: [id])
+  project     Project?   @relation(fields: [projectId], references: [id])
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  toolRuns    ToolRun[]
+
+  @@index([userId, updatedAt])
+  @@index([status])
+}
+
+model ToolRun {
+  id               String        @id @default(cuid())
+  taskId           String
+  stepIndex        Int
+  toolName         String
+  description      String
+  requiresApproval Boolean       @default(true)
+  status           ToolRunStatus @default(PENDING_APPROVAL)
+  inputJson        Json
+  outputJson       Json?
+  error            String?
+  approvedBy       String?
+  createdAt        DateTime      @default(now())
+  executedAt       DateTime?
+  task             AgentTask     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, stepIndex])
+  @@index([status])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  resource   String
+  resourceId String?
+  ipAddress  String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  user       User?    @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([action])
+  @@index([createdAt])
+}
+
+model Subscription {
+  id                String           @id @default(cuid())
+  userId            String           @unique
+  tier              SubscriptionTier @default(FREE)
+  monthlyTokenLimit Int              @default(250000)
+  status            String           @default("active")
+  renewsAt          DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ResearchReport {
+  id            String   @id @default(cuid())
+  userId        String
+  question      String
+  planJson      Json?
+  sourcesJson   Json?
+  citationsJson Json?
+  summary       String   @default("")
+  comparison    String?
+  searchUsed    Boolean  @default(false)
+  provider      String   @default("gemini")
+  model         String   @default("gemini-2.5-flash")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model CreativeItem {
+  id        String   @id @default(cuid())
+  userId    String
+  projectId String?
+  category  String
+  title     String
+  prompt    String
+  content   String
+  imageUrl  String?
+  provider  String   @default("gemini")
+  model     String   @default("gemini-2.5-flash")
+  createdAt DateTime @default(now())
+  project   Project? @relation(fields: [projectId], references: [id])
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
 enum UserRole {
   USER
   ADMIN
@@ -15,12 +309,6 @@ enum UserRole {
 enum UserStatus {
   ACTIVE
   SUSPENDED
-}
-
-enum ProjectStatus {
-  ACTIVE
-  COMPLETED
-  ARCHIVED
 }
 
 enum MessageRole {
@@ -76,441 +364,18 @@ enum SubscriptionTier {
   PRO
   ENTERPRISE
 }
-
-enum NotificationType {
-  INFO
-  SUCCESS
-  WARNING
-  ERROR
-}
-
-enum VerificationTokenType {
-  PASSWORD_RESET
-  EMAIL_VERIFY
-}
-
-model User {
-  id            String     @id @default(cuid())
-  email         String     @unique
-  name          String
-  passwordHash  String
-  role          UserRole   @default(USER)
-  status        UserStatus @default(ACTIVE)
-  emailVerified Boolean    @default(false)
-  avatarUrl     String?
-  preferences   Json?
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
-  lastActiveAt  DateTime?
-
-  sessions           Session[]
-  verificationTokens VerificationToken[]
-  conversations      Conversation[]
-  attachments        Attachment[]
-  projects           Project[]
-  modelUsages        ModelUsage[]
-  agents             Agent[]
-  agentTasks         AgentTask[]
-  workflows          Workflow[]
-  notifications      Notification[]
-  userSettings       UserSettings?
-  providerConfigs    AIProviderConfiguration[]
-  generatedFiles     GeneratedFile[]
-  auditLogs          AuditLog[]
-  subscription       Subscription?
-  researchNotes      ResearchReport[]
-  creativeItems      CreativeItem[]
-
-  @@index([role])
-  @@index([status])
-}
-
-model Session {
-  id        String   @id @default(cuid())
-  userId    String
-  tokenHash String   @unique
-  userAgent String?
-  ipAddress String?
-  expiresAt DateTime
-  createdAt DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-  @@index([expiresAt])
-}
-
-model VerificationToken {
-  id        String                @id @default(cuid())
-  userId    String
-  tokenHash String                @unique
-  type      VerificationTokenType
-  expiresAt DateTime
-  usedAt    DateTime?
-  createdAt DateTime              @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, type])
-}
-
-model Project {
-  id          String        @id @default(cuid())
-  userId      String
-  name        String
-  description String?
-  language    String?       @default("typescript")
-  status      ProjectStatus @default(ACTIVE)
-  version     Int           @default(1)
-  metadata    Json?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-
-  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  files          ProjectFile[]
-  attachments    Attachment[]
-  conversations  Conversation[]
-  agentTasks     AgentTask[]
-  creativeItems  CreativeItem[]
-  generatedFiles GeneratedFile[]
-
-  @@index([userId, updatedAt])
-}
-
-model ProjectFile {
-  id        String   @id @default(cuid())
-  projectId String
-  path      String
-  name      String
-  folder    String   @default("/")
-  mimeType  String   @default("text/plain")
-  content   String   @default("")
-  sizeBytes Int      @default(0)
-  version   Int      @default(1)
-  isFolder  Boolean  @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-
-  @@unique([projectId, path])
-  @@index([projectId])
-}
-
-model Conversation {
-  id        String           @id @default(cuid())
-  userId    String
-  projectId String?
-  title     String           @default("New Conversation")
-  mode      ConversationMode @default(CHAT)
-  provider  String           @default("gemini")
-  model     String           @default("gemini-2.5-flash")
-  isSaved   Boolean          @default(false)
-  createdAt DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
-
-  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  project  Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  messages Message[]
-
-  @@index([userId, updatedAt])
-  @@index([projectId])
-}
-
-model Message {
-  id             String      @id @default(cuid())
-  conversationId String
-  role           MessageRole
-  content        String
-  provider       String?
-  model          String?
-  inputTokens    Int         @default(0)
-  outputTokens   Int         @default(0)
-  estimatedCost  Float       @default(0)
-  metadata       Json?
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
-
-  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  attachments  Attachment[]
-
-  @@index([conversationId, createdAt])
-}
-
-model Attachment {
-  id            String   @id @default(cuid())
-  userId        String
-  projectId     String?
-  messageId     String?
-  filename      String
-  storageKey    String
-  mimeType      String
-  sizeBytes     Int
-  extractedText String?
-  summary       String?
-  createdAt     DateTime @default(now())
-
-  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  message Message? @relation(fields: [messageId], references: [id], onDelete: SetNull)
-
-  @@index([userId])
-  @@index([projectId])
-  @@index([messageId])
-}
-
-model AIProvider {
-  id           String         @id @default(cuid())
-  slug         String         @unique
-  name         String
-  status       ProviderStatus @default(UNCONFIGURED)
-  defaultModel String
-  modelsJson   Json
-  rateLimitRpm Int            @default(60)
-  lastHealthAt DateTime?
-  lastError    String?
-  updatedAt    DateTime       @updatedAt
-}
-
-model AIProviderConfiguration {
-  id             String   @id @default(cuid())
-  userId         String
-  provider       String
-  encryptedKey   String
-  maskedKey      String
-  defaultModel   String?
-  isEnabled      Boolean  @default(true)
-  lastTestedAt   DateTime?
-  lastTestStatus String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, provider])
-  @@index([userId])
-}
-
-model ModelUsage {
-  id            String   @id @default(cuid())
-  userId        String
-  provider      String
-  model         String
-  module        String   @default("chat")
-  inputTokens   Int      @default(0)
-  outputTokens  Int      @default(0)
-  totalTokens   Int      @default(0)
-  estimatedCost Float    @default(0)
-  latencyMs     Int      @default(0)
-  success       Boolean  @default(true)
-  errorCode     String?
-  createdAt     DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, createdAt])
-  @@index([provider, model])
-  @@index([createdAt])
-}
-
-model Agent {
-  id           String    @id @default(cuid())
-  userId       String?
-  slug         String    @unique
-  name         String
-  type         AgentType
-  description  String
-  systemPrompt String
-  allowedTools Json
-  memoryJson   Json?
-  isTemplate   Boolean   @default(false)
-  isActive     Boolean   @default(true)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-
-  user  User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tasks AgentTask[]
-
-  @@index([userId])
-}
-
-model AgentTask {
-  id          String     @id @default(cuid())
-  userId      String
-  agentId     String
-  projectId   String?
-  title       String
-  objective   String
-  status      TaskStatus @default(PENDING)
-  currentStep Int        @default(0)
-  planJson    Json?
-  stepsJson   Json?
-  result      String?
-  error       String?
-  provider    String     @default("gemini")
-  model       String     @default("gemini-2.5-flash")
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
-  completedAt DateTime?
-
-  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  agent    Agent     @relation(fields: [agentId], references: [id], onDelete: Restrict)
-  project  Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  toolRuns ToolRun[]
-
-  @@index([userId, updatedAt])
-  @@index([status])
-}
-
-model ToolRun {
-  id               String        @id @default(cuid())
-  taskId           String
-  stepIndex        Int
-  toolName         String
-  description      String
-  requiresApproval Boolean       @default(true)
-  status           ToolRunStatus @default(PENDING_APPROVAL)
-  inputJson        Json
-  outputJson       Json?
-  error            String?
-  approvedBy       String?
-  createdAt        DateTime      @default(now())
-  executedAt       DateTime?
-
-  task AgentTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
-
-  @@index([taskId, stepIndex])
-  @@index([status])
-}
-
 model Workflow {
   id          String    @id @default(cuid())
   userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   name        String
   description String?
   stepsJson   Json
-  runsJson    Json?
+  runsJson    Json      @default("[]")
   lastStatus  String?
   lastRunAt   DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, updatedAt])
-}
-
-model Notification {
-  id        String           @id @default(cuid())
-  userId    String
-  type      NotificationType @default(INFO)
-  title     String
-  message   String
-  read      Boolean          @default(false)
-  link      String?
-  createdAt DateTime         @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, read, createdAt])
-}
-
-model UserSettings {
-  id                 String   @id @default(cuid())
-  userId             String   @unique
-  theme              String   @default("obsidian-violet")
-  emailNotifications Boolean  @default(true)
-  agentNotifications Boolean  @default(true)
-  defaultProvider    String   @default("gemini")
-  defaultModel       String   @default("gemini-2.5-flash")
-  streamResponses    Boolean  @default(true)
-  updatedAt          DateTime @updatedAt
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
-
-model GeneratedFile {
-  id           String   @id @default(cuid())
-  userId       String
-  projectId    String?
-  sourceModule String
-  title        String
-  filename     String
-  mimeType     String   @default("text/markdown")
-  content      String
-  createdAt    DateTime @default(now())
-
-  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
-
-  @@index([userId, createdAt])
-}
-
-model AuditLog {
-  id         String   @id @default(cuid())
-  userId     String?
-  action     String
-  resource   String
-  resourceId String?
-  ipAddress  String?
-  metadata   Json?
-  createdAt  DateTime @default(now())
-
-  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
-
-  @@index([userId, createdAt])
-  @@index([action])
-  @@index([createdAt])
-}
-
-model Subscription {
-  id                String           @id @default(cuid())
-  userId            String           @unique
-  tier              SubscriptionTier @default(FREE)
-  monthlyTokenLimit Int              @default(250000)
-  status            String           @default("active")
-  renewsAt          DateTime?
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
-
-model ResearchReport {
-  id            String   @id @default(cuid())
-  userId        String
-  question      String
-  planJson      Json?
-  sourcesJson   Json?
-  citationsJson Json?
-  summary       String   @default("")
-  comparison    String?
-  searchUsed    Boolean  @default(false)
-  provider      String   @default("gemini")
-  model         String   @default("gemini-2.5-flash")
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, createdAt])
-}
-
-model CreativeItem {
-  id        String   @id @default(cuid())
-  userId    String
-  projectId String?
-  category  String
-  title     String
-  prompt    String
-  content   String
-  imageUrl  String?
-  provider  String   @default("gemini")
-  model     String   @default("gemini-2.5-flash")
-  createdAt DateTime @default(now())
-
-  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
-
-  @@index([userId, createdAt])
+  @@index([userId])
 }

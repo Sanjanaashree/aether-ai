@@ -21,7 +21,7 @@ const EnvSchema = z.object({
     .transform((v) => v === "true"),
   GEMINI_API_KEY: z.string().optional().default(""),
   GOOGLE_API_KEY: z.string().optional().default(""),
-  GEMINI_MODEL: z.string().optional().default("gemini-2.5-flash"),
+  GEMINI_MODEL: z.string().optional().default("gemini-3.5-flash-lite"),
   OPENAI_API_KEY: z.string().optional().default(""),
   OPENAI_MODEL: z.string().optional().default("gpt-4o-mini"),
   SEARCH_PROVIDER: z.enum(["none", "tavily", "serper"]).default("none"),

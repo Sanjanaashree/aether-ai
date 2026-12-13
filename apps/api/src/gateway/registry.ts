@@ -3,9 +3,9 @@ import type { AIProviderId, ModelDefinition, TaskClassification } from "./types.
 
 export const MODEL_REGISTRY: ModelDefinition[] = [
   {
-    id: "gemini-2.5-flash",
+    id: "gemini-3.5-flash-lite",
     provider: "gemini",
-    displayName: "Gemini 2.5 Flash",
+    displayName: "Gemini 1.5 Flash",
     description: "Fast multimodal reasoning and streaming for chat, research, and agent tasks.",
     contextWindow: 1000000,
     maxOutputTokens: 8192,
@@ -17,9 +17,9 @@ export const MODEL_REGISTRY: ModelDefinition[] = [
     strengths: ["chat", "research", "creative", "vision", "agent"]
   },
   {
-    id: "gemini-2.5-pro",
+    id: "gemini-3.5-flash-lite",
     provider: "gemini",
-    displayName: "Gemini 2.5 Pro",
+    displayName: "Gemini 1.5 Pro",
     description: "Deep reasoning model for complex coding, architecture, and research synthesis.",
     contextWindow: 1000000,
     maxOutputTokens: 8192,
@@ -31,7 +31,7 @@ export const MODEL_REGISTRY: ModelDefinition[] = [
     strengths: ["coding", "research", "agent"]
   },
   {
-    id: "gemini-2.0-flash",
+    id: "gemini-3.5-flash-lite",
     provider: "gemini",
     displayName: "Gemini 2.0 Flash",
     description: "Low-latency general purpose multimodal model.",

@@ -123,7 +123,7 @@ conversationsRouter.post("/", validateBody(CreateConversationSchema), async (req
         title: body.title?.trim() || "New Conversation",
         mode: body.mode || "CHAT",
         provider: body.provider || "gemini",
-        model: body.model || "gemini-2.5-flash"
+        model: body.model || "gemini-3.5-flash-lite"
       }
     });
     sendSuccess(res, { conversation }, 201);

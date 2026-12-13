@@ -20,13 +20,6 @@ const UpdateProfileSchema = z.object({
   name: z.string().min(2).max(80).optional(),
   preferences: z
     .object({
-      defaultProvider: z.enum(["gemini", "openai"]).optional(),
-      defaultModel: z.string().optional(),
-      streamResponses: z.boolean().optional()
-    })
-    .optional(),
-  settings: z
-    .object({
       theme: z.enum(["obsidian-violet", "midnight-cyan", "carbon-minimal"]).optional(),
       emailNotifications: z.boolean().optional(),
       agentNotifications: z.boolean().optional(),
@@ -53,8 +46,11 @@ settingsRouter.get("/", async (req, res, next) => {
   try {
     const prisma = getPrisma();
     const userId = req.authUser!.id;
-    const [settings, providerConfigs] = await Promise.all([
-      prisma.userSettings.findUnique({ where: { userId } }),
+    const [user, providerConfigs] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: { preferences: true }
+      }),
       prisma.aIProviderConfiguration.findMany({
         where: { userId },
         select: {
@@ -70,7 +66,7 @@ settingsRouter.get("/", async (req, res, next) => {
       })
     ]);
 
-    sendSuccess(res, { settings, providerConfigs });
+    sendSuccess(res, { settings: user?.preferences || {}, providerConfigs });
   } catch (err) {
     next(err);
   }
@@ -103,14 +99,6 @@ settingsRouter.patch("/profile", validateBody(UpdateProfileSchema), async (req, 
       },
       select: { id: true, email: true, name: true, role: true, preferences: true }
     });
-
-    if (body.settings) {
-      await prisma.userSettings.upsert({
-        where: { userId },
-        update: body.settings,
-        create: { userId, ...body.settings }
-      });
-    }
 
     sendSuccess(res, { user });
   } catch (err) {
@@ -208,7 +196,7 @@ settingsRouter.post("/providers/:provider/test", async (req, res, next) => {
 
     const keyOverride = cfg?.encryptedKey ? decryptSecret(cfg.encryptedKey) : undefined;
     const adapter = gateway.getAdapter(provider);
-    const model = cfg?.defaultModel || (provider === "openai" ? "gpt-4o-mini" : "gemini-2.5-flash");
+    const model = cfg?.defaultModel || (provider === "openai" ? "gpt-4o-mini" : "gemini-3.5-flash-lite");
 
     let ok = false;
     let message = "";

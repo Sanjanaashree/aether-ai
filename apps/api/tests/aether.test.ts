@@ -741,14 +741,14 @@ describe("AETHER AI Full-Stack Backend Suite", () => {
       const convRes = await agent.post("/api/conversations").send({
         title: "Architecture Chat",
         provider: "gemini",
-        model: "gemini-2.5-flash"
+        model: "gemini-3.5-flash-lite"
       });
       expect(convRes.status).toBe(201);
       const convId = convRes.body.data.conversation.id;
 
       const streamRes = await agent
         .post(`/api/conversations/${convId}/stream`)
-        .send({ content: "Explain AETHER gateway", provider: "gemini", model: "gemini-2.5-flash" });
+        .send({ content: "Explain AETHER gateway", provider: "gemini", model: "gemini-3.5-flash-lite" });
 
       expect(streamRes.status).toBe(200);
       expect(streamRes.text).toContain("Hello ");

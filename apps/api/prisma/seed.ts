@@ -79,8 +79,8 @@ async function main() {
       slug: "gemini",
       name: "Google Gemini",
       status: process.env.GOOGLE_API_KEY ? ProviderStatus.ACTIVE : ProviderStatus.UNCONFIGURED,
-      defaultModel: "gemini-2.5-flash",
-      modelsJson: ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]
+      defaultModel: "gemini-3.5-flash-lite",
+      modelsJson: ["gemini-3.5-flash-lite", "gemini-3.5-flash-lite", "gemini-3.5-flash-lite"]
     },
     {
       slug: "openai",

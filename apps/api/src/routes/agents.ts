@@ -149,7 +149,7 @@ agentsRouter.post("/tasks", validateBody(CreateTaskSchema), async (req, res, nex
     }
 
     const provider = (body.provider || "gemini") as AIProviderId;
-    const model = body.model || "gemini-2.5-flash";
+    const model = body.model || "gemini-3.5-flash-lite";
 
     const created = await prisma.agentTask.create({
       data: {

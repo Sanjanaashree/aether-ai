@@ -77,7 +77,7 @@ codingRouter.post("/assist", validateBody(AssistSchema), async (req, res, next) 
       userId,
       module: "coding",
       provider: (body.provider || "gemini") as AIProviderId,
-      model: body.model || "gemini-2.5-pro",
+      model: body.model || "gemini-3.5-flash-lite",
       selectionPolicy: body.model ? "explicit" : "auto",
       classification: "coding",
       systemPrompt: `You are AETHER Coding Studio AI. ${actionPrompts[body.action]}`,

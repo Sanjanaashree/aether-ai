@@ -72,6 +72,11 @@ authRouter.post("/register", authLimiter, validateBody(RegisterSchema), async (r
         name: name.trim(),
         passwordHash: hashPassword(password),
         role: "USER",
+        preferences: {
+          theme: "obsidian-violet",
+          defaultProvider: "gemini",
+          defaultModel: "gemini-3.5-flash-lite"
+        },
         subscription: {
           create: {
             tier: "FREE",

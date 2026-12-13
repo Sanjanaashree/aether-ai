@@ -37,7 +37,7 @@ interface AppState {
 export const useAppStore = create<AppState>((set) => ({
   models: [],
   selectedProvider: "gemini",
-  selectedModel: "gemini-2.5-flash",
+  selectedModel: "gemini-3.5-flash-lite",
   usage: null,
   notifications: [
     {

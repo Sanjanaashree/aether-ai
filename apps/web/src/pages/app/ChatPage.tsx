@@ -342,7 +342,7 @@ export function ChatPage() {
               {(models.length > 0
                 ? models
                 : [
-                    { id: "gemini-2.5-flash", displayName: "Gemini 2.5 Flash", provider: "gemini", configured: false },
+                    { id: "gemini-3.5-flash-lite", displayName: "Gemini 2.5 Flash", provider: "gemini", configured: false },
                     { id: "gpt-4o-mini", displayName: "GPT-4o mini", provider: "openai", configured: false }
                   ]
               ).map((m) => (
