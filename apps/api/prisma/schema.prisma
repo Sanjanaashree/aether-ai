@@ -195,6 +195,7 @@ model Agent {
   type         AgentType
   description  String
   systemPrompt String
+  memoryJson Json?
   allowedTools Json
   isActive     Boolean     @default(true)
   createdAt    DateTime    @default(now())
