@@ -8,34 +8,34 @@ datasource db {
 }
 
 model User {
-  id            String           @id @default(cuid())
-  email         String           @unique
-  name          String
-  passwordHash  String
-  role          UserRole         @default(USER)
-  status        UserStatus       @default(ACTIVE)
-  avatarUrl     String?
-  preferences   Json?
-  emailVerified Boolean          @default(false)
-  createdAt     DateTime         @default(now())
-  updatedAt     DateTime         @updatedAt
-  lastActiveAt  DateTime?
-  agentTasks    AgentTask[]
-  agents        Agent[]
-  attachments   Attachment[]
-  auditLogs     AuditLog[]
-  conversations Conversation[]
-  creativeItems CreativeItem[]
-  generatedFiles GeneratedFile[]
-  modelUsages   ModelUsage[]
-  notifications Notification[]
-  projects      Project[]
-  providerConfigs AIProviderConfiguration[]
-  researchNotes ResearchReport[]
-  sessions      Session[]
-  subscription  Subscription?
+  id                 String                    @id @default(cuid())
+  email              String                    @unique
+  name               String
+  passwordHash       String
+  role               UserRole                  @default(USER)
+  status             UserStatus                @default(ACTIVE)
+  avatarUrl          String?
+  preferences        Json?
+  emailVerified      Boolean                   @default(false)
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+  lastActiveAt       DateTime?
+  agentTasks         AgentTask[]
+  agents             Agent[]
+  attachments        Attachment[]
+  auditLogs          AuditLog[]
+  conversations      Conversation[]
+  creativeItems      CreativeItem[]
+  generatedFiles     GeneratedFile[]
+  modelUsages        ModelUsage[]
+  notifications      Notification[]
+  projects           Project[]
+  providerConfigs    AIProviderConfiguration[]
+  researchNotes      ResearchReport[]
+  sessions           Session[]
+  subscription       Subscription?
   verificationTokens VerificationToken[]
-  workflows     Workflow[]
+  workflows          Workflow[]
 
   @@index([role])
   @@index([status])
@@ -56,21 +56,22 @@ model Session {
 }
 
 model Project {
-  id            String         @id @default(cuid())
-  userId        String
-  name          String
-  description   String?
-  language      String?        @default("typescript")
-  version       Int            @default(1)
-  metadata      Json?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  agentTasks    AgentTask[]
-  conversations Conversation[]
-  creativeItems CreativeItem[]
+  id             String          @id @default(cuid())
+  userId         String
+  name           String
+  description    String?
+  language       String?         @default("typescript")
+  version        Int             @default(1)
+  metadata       Json?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  agentTasks     AgentTask[]
+  conversations  Conversation[]
+  creativeItems  CreativeItem[]
   generatedFiles GeneratedFile[]
-  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  files         ProjectFile[]
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  files          ProjectFile[]
+  attachments    Attachment[]
 
   @@index([userId, updatedAt])
 }
@@ -405,7 +406,6 @@ model Workflow {
   @@index([userId])
 }
 
-
 model AIProviderConfiguration {
   id             String    @id @default(cuid())
   userId         String
@@ -452,19 +452,18 @@ model Notification {
 }
 
 model GeneratedFile {
-  id           String    @id @default(cuid())
+  id           String   @id @default(cuid())
   userId       String
   projectId    String?
   sourceModule String
   title        String
   filename     String
-  mimeType     String    @default("text/markdown")
+  mimeType     String   @default("text/markdown")
   content      String
-  createdAt    DateTime  @default(now())
-  project      Project?  @relation(fields: [projectId], references: [id])
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+  project      Project? @relation(fields: [projectId], references: [id])
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
   @@index([projectId])
 }
-
