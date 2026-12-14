@@ -16,19 +16,25 @@ model User {
   status        UserStatus       @default(ACTIVE)
   avatarUrl     String?
   preferences   Json?
+  emailVerified Boolean          @default(false)
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
   lastActiveAt  DateTime?
   agentTasks    AgentTask[]
+  agents        Agent[]
   attachments   Attachment[]
   auditLogs     AuditLog[]
   conversations Conversation[]
   creativeItems CreativeItem[]
+  generatedFiles GeneratedFile[]
   modelUsages   ModelUsage[]
+  notifications Notification[]
   projects      Project[]
+  providerConfigs AIProviderConfiguration[]
   researchNotes ResearchReport[]
   sessions      Session[]
   subscription  Subscription?
+  verificationTokens VerificationToken[]
   workflows     Workflow[]
 
   @@index([role])
@@ -62,6 +68,7 @@ model Project {
   agentTasks    AgentTask[]
   conversations Conversation[]
   creativeItems CreativeItem[]
+  generatedFiles GeneratedFile[]
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   files         ProjectFile[]
 
@@ -128,13 +135,16 @@ model Message {
 model Attachment {
   id            String   @id @default(cuid())
   userId        String
+  projectId     String?
   messageId     String?
   filename      String
   storageKey    String
   mimeType      String
   sizeBytes     Int
   extractedText String?
+  summary       String?
   createdAt     DateTime @default(now())
+  project       Project? @relation(fields: [projectId], references: [id])
   message       Message? @relation(fields: [messageId], references: [id])
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -178,6 +188,7 @@ model ModelUsage {
 
 model Agent {
   id           String      @id @default(cuid())
+  userId       String?
   slug         String      @unique
   name         String
   type         AgentType
@@ -186,6 +197,7 @@ model Agent {
   allowedTools Json
   isActive     Boolean     @default(true)
   createdAt    DateTime    @default(now())
+  user         User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
   tasks        AgentTask[]
 }
 
@@ -364,6 +376,19 @@ enum SubscriptionTier {
   PRO
   ENTERPRISE
 }
+
+enum NotificationType {
+  INFO
+  SUCCESS
+  WARNING
+  ERROR
+}
+
+enum VerificationTokenType {
+  PASSWORD_RESET
+  EMAIL_VERIFY
+}
+
 model Workflow {
   id          String    @id @default(cuid())
   userId      String
@@ -379,3 +404,67 @@ model Workflow {
 
   @@index([userId])
 }
+
+
+model AIProviderConfiguration {
+  id             String    @id @default(cuid())
+  userId         String
+  provider       String
+  encryptedKey   String
+  maskedKey      String
+  defaultModel   String?
+  isEnabled      Boolean   @default(true)
+  lastTestedAt   DateTime?
+  lastTestStatus String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+  @@index([userId])
+}
+
+model VerificationToken {
+  id        String                @id @default(cuid())
+  userId    String
+  tokenHash String                @unique
+  type      VerificationTokenType
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime              @default(now())
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType @default(INFO)
+  title     String
+  message   String
+  read      Boolean          @default(false)
+  link      String?
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read, createdAt])
+}
+
+model GeneratedFile {
+  id           String    @id @default(cuid())
+  userId       String
+  projectId    String?
+  sourceModule String
+  title        String
+  filename     String
+  mimeType     String    @default("text/markdown")
+  content      String
+  createdAt    DateTime  @default(now())
+  project      Project?  @relation(fields: [projectId], references: [id])
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([projectId])
+}
+

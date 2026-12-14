@@ -26,7 +26,7 @@ describe("AETHER AI Frontend", () => {
     );
     expect(screen.getByText(/Free Workspace/i)).toBeInTheDocument();
     expect(screen.getByText(/Pro Intelligence/i)).toBeInTheDocument();
-    expect(screen.getByText(/Enterprise/i)).toBeInTheDocument();
+    expect(screen.getByText(/Enterprise/i, { selector: 'h2' })).toBeInTheDocument();
   });
 
   it("normalizes VITE_API_URL and rejects accidental Vercel dashboard URLs", () => {
