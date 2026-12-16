@@ -243,6 +243,9 @@ authRouter.post("/forgot-password", authLimiter, validateBody(ForgotPasswordSche
     const user = await prisma.user.findUnique({ where: { email: normalized } });
 
     let resetTokenPreview: string | undefined;
+    const brevoKey = process.env.BREVO_API_KEY;
+    const mailFrom = process.env.MAIL_FROM;
+
     if (user) {
       const rawToken = generateSessionToken();
       await prisma.verificationToken.create({
@@ -260,14 +263,41 @@ authRouter.post("/forgot-password", authLimiter, validateBody(ForgotPasswordSche
         resourceId: user.id,
         ipAddress: req.ip
       });
-      if (env.NODE_ENV !== "production") {
+
+      if (brevoKey && mailFrom) {
+        const appUrl = (process.env.APP_URL || "https://aether-ai-three-henna.vercel.app").replace(/\/+$/, "");
+        const resetUrl = `${appUrl}/reset-password?token=${encodeURIComponent(rawToken)}`;
+        try {
+          const mailRes = await fetch("https://api.brevo.com/v3/smtp/email", {
+            method: "POST",
+            headers: {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "api-key": brevoKey
+            },
+            body: JSON.stringify({
+              sender: { name: "AETHER AI", email: mailFrom },
+              to: [{ email: user.email }],
+              subject: "Reset your AETHER AI password",
+              htmlContent: `<p>Click the link below to reset your AETHER AI password (valid for 1 hour):</p><p><a href="${resetUrl}">${resetUrl}</a></p>`
+            })
+          });
+          if (!mailRes.ok) {
+            console.error("Brevo email error:", mailRes.status, await mailRes.text());
+          }
+        } catch (mailErr) {
+          console.error("Failed to send password reset email:", mailErr);
+        }
+      } else if (env.NODE_ENV !== "production") {
         resetTokenPreview = rawToken;
       }
     }
 
     sendSuccess(res, {
       message:
-        "If an account exists for that email, a password reset token has been generated. (SMTP email delivery requires mail provider configuration.)",
+        brevoKey && mailFrom
+          ? "If an account exists for that email, a password reset link has been sent to your inbox."
+          : "If an account exists for that email, a password reset token has been generated. (SMTP email delivery requires mail provider configuration.)",
       ...(resetTokenPreview ? { devResetToken: resetTokenPreview } : {})
     });
   } catch (err) {
