@@ -33,10 +33,61 @@ function buildGeminiContents(messages: GatewayMessageInput[]): Content[] {
     }));
 }
 
-function buildSystemInstruction(systemPrompt?: string): string {
+async function fetchLiveWebContext(messages: GatewayMessageInput[]): Promise<string> {
+  const tavilyKey = process.env.TAVILY_API_KEY?.trim();
+  if (!tavilyKey) return "";
+
+  const lastUser = [...messages].reverse().find((m) => m.role === "user");
+  const query = lastUser?.content?.trim() || "";
+  if (query.length < 6 || /^(hi|hello|hey|ok|thanks|thank you|bye)[!.?]*$/i.test(query)) {
+    return "";
+  }
+
+  try {
+    const res = await fetch("https://api.tavily.com/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        api_key: tavilyKey,
+        query: query.slice(0, 300),
+        search_depth: "basic",
+        max_results: 4,
+        include_answer: true
+      }),
+      signal: AbortSignal.timeout(4500)
+    });
+    if (!res.ok) return "";
+    const data = (await res.json()) as {
+      answer?: string;
+      results?: Array<{ title?: string; url?: string; content?: string }>;
+    };
+
+    const parts: string[] = [];
+    if (data.answer) parts.push(`Summary: ${data.answer}`);
+    if (data.results?.length) {
+      for (const r of data.results.slice(0, 4)) {
+        if (r.title && r.content) {
+          parts.push(`- ${r.title}: ${r.content.slice(0, 400)}`);
+        }
+      }
+    }
+    return parts.join("\n");
+  } catch {
+    return "";
+  }
+}
+
+async function buildSystemInstruction(
+  systemPrompt: string | undefined,
+  messages: GatewayMessageInput[]
+): Promise<string> {
   const today = new Date().toISOString().slice(0, 10);
-  const dateNote = `Today's date is ${today}. For current events, officeholders, news, prices, or recent facts, use Google Search grounding to verify the latest information before answering.`;
-  return systemPrompt ? `${systemPrompt}\n\n${dateNote}` : dateNote;
+  const webContext = await fetchLiveWebContext(messages);
+  const base = systemPrompt ? `${systemPrompt}\n\n` : "";
+  if (webContext) {
+    return `${base}Today's date is ${today}. Use these live web search results for up-to-date facts (such as current officeholders, news, or recent events):\n${webContext}`;
+  }
+  return `${base}Today's date is ${today}.`;
 }
 
 export class GeminiAdapter implements ProviderAdapter {
@@ -68,42 +119,29 @@ export class GeminiAdapter implements ProviderAdapter {
     signal?: AbortSignal;
   }) {
     const client = this.getClient(request.apiKeyOverride);
-    const systemInstruction = buildSystemInstruction(request.systemPrompt);
-    const payload = {
-      contents: buildGeminiContents(request.messages),
-      generationConfig: {
-        temperature: request.temperature,
-        maxOutputTokens: request.maxTokens
-      }
-    };
+    const systemInstruction = await buildSystemInstruction(request.systemPrompt, request.messages);
+    const model = client.getGenerativeModel({
+      model: request.model,
+      systemInstruction
+    });
 
-    try {
-      const groundedModel = client.getGenerativeModel({
-        model: request.model,
-        systemInstruction,
-        tools: [{ googleSearch: {} } as never]
-      });
-      const result = await groundedModel.generateContent(payload, { signal: request.signal });
-      const response = result.response;
-      return {
-        content: response.text(),
-        inputTokens: response.usageMetadata?.promptTokenCount ?? 0,
-        outputTokens: response.usageMetadata?.candidatesTokenCount ?? 0
-      };
-    } catch (err) {
-      console.warn("Google Search grounding failed, falling back to standard Gemini:", err);
-      const fallbackModel = client.getGenerativeModel({
-        model: request.model,
-        systemInstruction
-      });
-      const result = await fallbackModel.generateContent(payload, { signal: request.signal });
-      const response = result.response;
-      return {
-        content: response.text(),
-        inputTokens: response.usageMetadata?.promptTokenCount ?? 0,
-        outputTokens: response.usageMetadata?.candidatesTokenCount ?? 0
-      };
-    }
+    const result = await model.generateContent(
+      {
+        contents: buildGeminiContents(request.messages),
+        generationConfig: {
+          temperature: request.temperature,
+          maxOutputTokens: request.maxTokens
+        }
+      },
+      { signal: request.signal }
+    );
+
+    const response = result.response;
+    return {
+      content: response.text(),
+      inputTokens: response.usageMetadata?.promptTokenCount ?? 0,
+      outputTokens: response.usageMetadata?.candidatesTokenCount ?? 0
+    };
   }
 
   async *stream(request: {
@@ -116,31 +154,22 @@ export class GeminiAdapter implements ProviderAdapter {
     signal?: AbortSignal;
   }) {
     const client = this.getClient(request.apiKeyOverride);
-    const systemInstruction = buildSystemInstruction(request.systemPrompt);
-    const payload = {
-      contents: buildGeminiContents(request.messages),
-      generationConfig: {
-        temperature: request.temperature,
-        maxOutputTokens: request.maxTokens
-      }
-    };
+    const systemInstruction = await buildSystemInstruction(request.systemPrompt, request.messages);
+    const model = client.getGenerativeModel({
+      model: request.model,
+      systemInstruction
+    });
 
-    let streamResult;
-    try {
-      const groundedModel = client.getGenerativeModel({
-        model: request.model,
-        systemInstruction,
-        tools: [{ googleSearch: {} } as never]
-      });
-      streamResult = await groundedModel.generateContentStream(payload, { signal: request.signal });
-    } catch (err) {
-      console.warn("Google Search grounding stream failed, falling back to standard Gemini:", err);
-      const fallbackModel = client.getGenerativeModel({
-        model: request.model,
-        systemInstruction
-      });
-      streamResult = await fallbackModel.generateContentStream(payload, { signal: request.signal });
-    }
+    const streamResult = await model.generateContentStream(
+      {
+        contents: buildGeminiContents(request.messages),
+        generationConfig: {
+          temperature: request.temperature,
+          maxOutputTokens: request.maxTokens
+        }
+      },
+      { signal: request.signal }
+    );
 
     for await (const chunk of streamResult.stream) {
       const text = chunk.text();
