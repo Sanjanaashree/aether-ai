@@ -33,6 +33,12 @@ function buildGeminiContents(messages: GatewayMessageInput[]): Content[] {
     }));
 }
 
+function buildSystemInstruction(systemPrompt?: string): string {
+  const today = new Date().toISOString().slice(0, 10);
+  const dateNote = `Today's date is ${today}. For current events, officeholders, news, prices, or recent facts, use Google Search grounding to verify the latest information before answering.`;
+  return systemPrompt ? `${systemPrompt}\n\n${dateNote}` : dateNote;
+}
+
 export class GeminiAdapter implements ProviderAdapter {
   readonly providerId = "gemini" as const;
 
@@ -62,28 +68,42 @@ export class GeminiAdapter implements ProviderAdapter {
     signal?: AbortSignal;
   }) {
     const client = this.getClient(request.apiKeyOverride);
-    const model = client.getGenerativeModel({
-      model: request.model,
-      systemInstruction: request.systemPrompt
-    });
-
-    const result = await model.generateContent(
-      {
-        contents: buildGeminiContents(request.messages),
-        generationConfig: {
-          temperature: request.temperature,
-          maxOutputTokens: request.maxTokens
-        }
-      },
-      { signal: request.signal }
-    );
-
-    const response = result.response;
-    return {
-      content: response.text(),
-      inputTokens: response.usageMetadata?.promptTokenCount ?? 0,
-      outputTokens: response.usageMetadata?.candidatesTokenCount ?? 0
+    const systemInstruction = buildSystemInstruction(request.systemPrompt);
+    const payload = {
+      contents: buildGeminiContents(request.messages),
+      generationConfig: {
+        temperature: request.temperature,
+        maxOutputTokens: request.maxTokens
+      }
     };
+
+    try {
+      const groundedModel = client.getGenerativeModel({
+        model: request.model,
+        systemInstruction,
+        tools: [{ googleSearch: {} } as never]
+      });
+      const result = await groundedModel.generateContent(payload, { signal: request.signal });
+      const response = result.response;
+      return {
+        content: response.text(),
+        inputTokens: response.usageMetadata?.promptTokenCount ?? 0,
+        outputTokens: response.usageMetadata?.candidatesTokenCount ?? 0
+      };
+    } catch (err) {
+      console.warn("Google Search grounding failed, falling back to standard Gemini:", err);
+      const fallbackModel = client.getGenerativeModel({
+        model: request.model,
+        systemInstruction
+      });
+      const result = await fallbackModel.generateContent(payload, { signal: request.signal });
+      const response = result.response;
+      return {
+        content: response.text(),
+        inputTokens: response.usageMetadata?.promptTokenCount ?? 0,
+        outputTokens: response.usageMetadata?.candidatesTokenCount ?? 0
+      };
+    }
   }
 
   async *stream(request: {
@@ -96,21 +116,31 @@ export class GeminiAdapter implements ProviderAdapter {
     signal?: AbortSignal;
   }) {
     const client = this.getClient(request.apiKeyOverride);
-    const model = client.getGenerativeModel({
-      model: request.model,
-      systemInstruction: request.systemPrompt
-    });
+    const systemInstruction = buildSystemInstruction(request.systemPrompt);
+    const payload = {
+      contents: buildGeminiContents(request.messages),
+      generationConfig: {
+        temperature: request.temperature,
+        maxOutputTokens: request.maxTokens
+      }
+    };
 
-    const streamResult = await model.generateContentStream(
-      {
-        contents: buildGeminiContents(request.messages),
-        generationConfig: {
-          temperature: request.temperature,
-          maxOutputTokens: request.maxTokens
-        }
-      },
-      { signal: request.signal }
-    );
+    let streamResult;
+    try {
+      const groundedModel = client.getGenerativeModel({
+        model: request.model,
+        systemInstruction,
+        tools: [{ googleSearch: {} } as never]
+      });
+      streamResult = await groundedModel.generateContentStream(payload, { signal: request.signal });
+    } catch (err) {
+      console.warn("Google Search grounding stream failed, falling back to standard Gemini:", err);
+      const fallbackModel = client.getGenerativeModel({
+        model: request.model,
+        systemInstruction
+      });
+      streamResult = await fallbackModel.generateContentStream(payload, { signal: request.signal });
+    }
 
     for await (const chunk of streamResult.stream) {
       const text = chunk.text();
